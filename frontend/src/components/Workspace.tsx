@@ -58,7 +58,10 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   const [compareSelectionIds, setCompareSelectionIds] = useState<number[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [showRemoveFilteredConfirm, setShowRemoveFilteredConfirm] = useState(false);
+  const [removingFiltered, setRemovingFiltered] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
+  const [operationMessage, setOperationMessage] = useState<string | null>(null);
 
   const refreshTimer = useRef<number | null>(null);
 
@@ -161,6 +164,16 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     }
     return list;
   }, [photos, filters]);
+
+  const hasActiveFilters =
+    filters.statusFilter !== "all" ||
+    filters.flagFilter !== "all" ||
+    filters.minRating > 0 ||
+    filters.colorFilter !== "all" ||
+    filters.categoryFilter !== "all" ||
+    filters.lensFilter !== "all" ||
+    filters.onlyWithFaces ||
+    filters.searchQuery.trim() !== "";
 
   const activePhoto = useMemo(
     () => photos.find((p) => p.id === selectedId) ?? filteredPhotos[0] ?? null,
@@ -319,6 +332,33 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     }
   };
 
+  const handleRemoveFilteredPhotos = async () => {
+    if (!hasActiveFilters || filteredPhotos.length === 0) return;
+    const photoIds = filteredPhotos.map((photo) => photo.id);
+    const removedIds = new Set(photoIds);
+    setRemovingFiltered(true);
+    setOperationError(null);
+    setOperationMessage(null);
+    try {
+      const result = await api.removeAlbumPhotos(albumId, photoIds);
+      setShowRemoveFilteredConfirm(false);
+      setCompareIds((current) => current.filter((id) => !removedIds.has(id)));
+      setCompareSelectionIds((current) => current.filter((id) => !removedIds.has(id)));
+      setOperationMessage(
+        t("{count} fotografias removidas do álbum. Os ficheiros originais permanecem no disco.", {
+          count: result.removed_count,
+        })
+      );
+      await loadData();
+    } catch (error) {
+      setOperationError(
+        error instanceof Error ? error.message : t("Não foi possível remover as fotografias do álbum.")
+      );
+    } finally {
+      setRemovingFiltered(false);
+    }
+  };
+
   if (!album) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[#0d0f14] text-sm text-zinc-400">
@@ -344,7 +384,22 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         onOpenSettings={() => setShowSettings(true)}
         onOpenExport={() => setShowExport(true)}
         onReanalyze={handleReanalyze}
+        canRemoveFiltered={hasActiveFilters}
+        filteredPhotoCount={filteredPhotos.length}
+        onRemoveFiltered={() => setShowRemoveFilteredConfirm(true)}
       />
+
+      {operationMessage && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 border-b border-emerald-500/30 bg-emerald-950/60 px-4 py-2 text-xs text-emerald-200"
+        >
+          <span>{operationMessage}</span>
+          <button onClick={() => setOperationMessage(null)} className="text-emerald-100 hover:text-white">
+            {t("Fechar")}
+          </button>
+        </div>
+      )}
 
       {operationError && (
         <div
@@ -465,6 +520,45 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
           onClose={() => setShowExport(false)}
           onExportComplete={loadData}
         />
+      )}
+
+      {showRemoveFilteredConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remove-filtered-title"
+            className="w-full max-w-md rounded-2xl border border-zinc-700 bg-[#141720] p-6 shadow-2xl"
+          >
+            <h2 id="remove-filtered-title" className="text-base font-semibold text-zinc-100">
+              {t("Remover fotografias do álbum?")}
+            </h2>
+            <p className="mt-3 text-sm leading-6 text-zinc-300">
+              {t(
+                "Serão removidas {count} fotografias do álbum do CullStudio. Os ficheiros originais permanecem no disco; só são removidas as entradas do álbum, incluindo classificações e análise.",
+                { count: filteredPhotos.length }
+              )}
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowRemoveFilteredConfirm(false)}
+                disabled={removingFiltered}
+                className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
+              >
+                {t("Cancelar")}
+              </button>
+              <button
+                type="button"
+                onClick={handleRemoveFilteredPhotos}
+                disabled={removingFiltered || filteredPhotos.length === 0}
+                className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+              >
+                {removingFiltered ? t("A remover...") : t("Remover do álbum")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

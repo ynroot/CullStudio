@@ -10,6 +10,7 @@ import {
   Maximize2,
   RotateCcw,
   SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import { AlbumSummary, ViewMode } from "../types/cull";
 import { LanguageSelect, useI18n } from "../i18n";
@@ -26,6 +27,9 @@ interface TopToolbarProps {
   onOpenSettings: () => void;
   onOpenExport: () => void;
   onReanalyze: () => void;
+  canRemoveFiltered: boolean;
+  filteredPhotoCount: number;
+  onRemoveFiltered: () => void;
 }
 
 export const TopToolbar: React.FC<TopToolbarProps> = ({
@@ -40,6 +44,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenSettings,
   onOpenExport,
   onReanalyze,
+  canRemoveFiltered,
+  filteredPhotoCount,
+  onRemoveFiltered,
 }) => {
   const { t } = useI18n();
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -194,6 +201,20 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
           {t("Regras IA")}
+        </button>
+
+        <button
+          onClick={onRemoveFiltered}
+          disabled={!canRemoveFiltered || filteredPhotoCount === 0 || isWorking}
+          title={t(
+            canRemoveFiltered
+              ? "Remover fotografias correspondentes aos filtros atuais do álbum"
+              : "Aplica um filtro antes de remover fotografias"
+          )}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          {t("Remover ({count})", { count: filteredPhotoCount })}
         </button>
 
         <button

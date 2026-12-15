@@ -89,6 +89,23 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "Cancelar análise": "Cancel analysis",
     "Cancelar": "Cancel",
     "Apagar álbum": "Delete album",
+    "Remover ({count})": "Remove ({count})",
+    "Remover fotografias correspondentes aos filtros atuais do álbum":
+      "Remove photos matching the current filters from this album",
+    "Aplica um filtro antes de remover fotografias": "Apply a filter before removing photos",
+    "Remover fotografias do álbum?": "Remove photos from the album?",
+    "Serão removidas {count} fotografias do álbum do CullStudio. Os ficheiros originais permanecem no disco; só são removidas as entradas do álbum, incluindo classificações e análise.":
+      "{count} photos will be removed from this CullStudio album. Original files stay on disk; only their album entries, ratings, and analysis are removed.",
+    "A remover...": "Removing...",
+    "Remover do álbum": "Remove from album",
+    "{count} fotografias removidas do álbum. Os ficheiros originais permanecem no disco.":
+      "{count} photos removed from the album. Original files remain on disk.",
+    "Não foi possível remover as fotografias do álbum.": "Could not remove the photos from the album.",
+    "Não é possível remover fotografias enquanto o álbum está a ser analisado.":
+      "Photos cannot be removed while the album is being analyzed.",
+    "Uma ou mais fotografias não pertencem a este álbum.":
+      "One or more photos do not belong to this album.",
+    "Seleciona pelo menos uma fotografia para remover.": "Select at least one photo to remove.",
     "Não foi possível cancelar a análise.": "Could not cancel the analysis.",
     "Não foi possível apagar o álbum.": "Could not delete the album.",
     "Análise cancelada pelo utilizador.": "Analysis cancelled by the user.",
@@ -412,6 +429,23 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "Cancelar análise": "Annuler l’analyse",
     "Cancelar": "Annuler",
     "Apagar álbum": "Supprimer l’album",
+    "Remover ({count})": "Retirer ({count})",
+    "Remover fotografias correspondentes aos filtros atuais do álbum":
+      "Retirer de cet album les photos correspondant aux filtres actuels",
+    "Aplica um filtro antes de remover fotografias": "Appliquez un filtre avant de retirer des photos",
+    "Remover fotografias do álbum?": "Retirer les photos de l’album ?",
+    "Serão removidas {count} fotografias do álbum do CullStudio. Os ficheiros originais permanecem no disco; só são removidas as entradas do álbum, incluindo classificações e análise.":
+      "{count} photos seront retirées de cet album CullStudio. Les fichiers originaux restent sur le disque ; seules les entrées de l’album, leurs notes et leur analyse sont supprimées.",
+    "A remover...": "Suppression...",
+    "Remover do álbum": "Retirer de l’album",
+    "{count} fotografias removidas do álbum. Os ficheiros originais permanecem no disco.":
+      "{count} photos retirées de l’album. Les fichiers originaux restent sur le disque.",
+    "Não foi possível remover as fotografias do álbum.": "Impossible de retirer les photos de l’album.",
+    "Não é possível remover fotografias enquanto o álbum está a ser analisado.":
+      "Impossible de retirer des photos pendant l’analyse de l’album.",
+    "Uma ou mais fotografias não pertencem a este álbum.":
+      "Une ou plusieurs photos n’appartiennent pas à cet album.",
+    "Seleciona pelo menos uma fotografia para remover.": "Sélectionnez au moins une photo à retirer.",
     "Não foi possível cancelar a análise.": "Impossible d’annuler l’analyse.",
     "Não foi possível apagar o álbum.": "Impossible de supprimer l’album.",
     "Análise cancelada pelo utilizador.": "Analyse annulée par l’utilisateur.",

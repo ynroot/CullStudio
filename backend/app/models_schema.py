@@ -175,6 +175,10 @@ class BatchUpdatePhotosRequest(BaseModel):
     ai_status: Optional[AIStatus] = None
 
 
+class RemoveAlbumPhotosRequest(BaseModel):
+    photo_ids: List[int] = Field(min_length=1)
+
+
 class PhotoCorrectionRequest(BaseModel):
     category_correction: Optional[SceneCategory] = None
     person_correction: Optional[bool] = None

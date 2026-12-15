@@ -27,6 +27,7 @@ from .models_schema import (
     InspectFolderResponse,
     PhotoCorrectionRequest,
     PhotoOut,
+    RemoveAlbumPhotosRequest,
 )
 from .raw_loader import (
     inspect_folder_contents,
@@ -294,6 +295,25 @@ def get_album_photos(album_id: int) -> List[PhotoOut]:
     if not album:
         raise HTTPException(status_code=404, detail="Álbum não encontrado")
     return database.get_album_photos(album_id)
+
+
+@app.delete("/api/albums/{album_id}/photos")
+def remove_album_photos(
+    album_id: int,
+    req: RemoveAlbumPhotosRequest,
+) -> Dict[str, Any]:
+    if not database.get_album(album_id):
+        raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    if pipeline.is_album_pipeline_active(album_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Não é possível remover fotografias enquanto o álbum está a ser analisado.",
+        )
+    try:
+        removed_count = database.remove_album_photos(album_id, req.photo_ids)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "removed_count": removed_count}
 
 
 @app.patch(

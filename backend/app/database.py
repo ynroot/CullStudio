@@ -705,6 +705,49 @@ def batch_update_photos(
         return cur.rowcount
 
 
+def remove_album_photos(
+    album_id: int,
+    photo_ids: Iterable[int],
+    db_path: Optional[Path] = None,
+) -> int:
+    ids = list(dict.fromkeys(photo_ids))
+    if not ids:
+        raise ValueError("Seleciona pelo menos uma fotografia para remover.")
+
+    with get_conn(db_path) as conn:
+        existing_ids: set[int] = set()
+        for offset in range(0, len(ids), 900):
+            batch = ids[offset : offset + 900]
+            placeholders = ",".join("?" for _ in batch)
+            rows = conn.execute(
+                f"SELECT id FROM photos WHERE album_id = ? AND id IN ({placeholders})",
+                [album_id, *batch],
+            ).fetchall()
+            existing_ids.update(int(row["id"]) for row in rows)
+
+        if existing_ids != set(ids):
+            raise ValueError("Uma ou mais fotografias não pertencem a este álbum.")
+
+        conn.executemany(
+            "DELETE FROM photos WHERE album_id = ? AND id = ?",
+            ((album_id, photo_id) for photo_id in ids),
+        )
+        counts = conn.execute(
+            """
+            SELECT COUNT(*) AS total_photos,
+                   COALESCE(SUM(analyzed), 0) AS analyzed_photos
+            FROM photos
+            WHERE album_id = ?
+            """,
+            (album_id,),
+        ).fetchone()
+        conn.execute(
+            "UPDATE albums SET total_photos = ?, analyzed_photos = ? WHERE id = ?",
+            (counts["total_photos"], counts["analyzed_photos"], album_id),
+        )
+    return len(ids)
+
+
 def update_photo_file_paths(
     album_id: int,
     path_updates: Dict[int, Tuple[str, Optional[str]]],

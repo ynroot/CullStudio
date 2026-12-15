@@ -220,3 +220,27 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
         moved_shared_photo = client.get(f"/api/albums/{album_id}/photos").json()
         shared_photo = next(photo for photo in moved_shared_photo if photo["id"] == by_name["01_landscape_sharp.jpg"]["id"])
         assert shared_photo["file_path"] == str(moved_file)
+
+        cross_album_remove = client.request(
+            "DELETE",
+            f"/api/albums/{album_id}/photos",
+            json={"photo_ids": [selected_photo_id]},
+        )
+        assert cross_album_remove.status_code == 400
+
+        remove_res = client.request(
+            "DELETE",
+            f"/api/albums/{selected_album_id}/photos",
+            json={"photo_ids": [selected_photo_id]},
+        )
+        assert remove_res.status_code == 200
+        assert remove_res.json()["removed_count"] == 1
+        assert moved_file.exists()
+        assert client.get(f"/api/albums/{selected_album_id}/photos").json() == []
+        remaining_album = client.get(f"/api/albums/{selected_album_id}").json()
+        assert remaining_album["total_photos"] == 0
+        assert remaining_album["analyzed_photos"] == 0
+        assert any(
+            photo["file_path"] == str(moved_file)
+            for photo in client.get(f"/api/albums/{album_id}/photos").json()
+        )

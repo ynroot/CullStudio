@@ -116,6 +116,61 @@ def test_portrait_culling_rejects_closed_eyes_and_blurry_and_picks_best():
     assert "PORT_WINNER.jpg" in decisions[13]["decision_reason"]
 
 
+def test_shallow_depth_portrait_uses_sharp_eyes_over_soft_background_and_person_average():
+    emb = _unit_vec(18)
+    photos = [
+        {
+            "id": 18,
+            "file_name": "PORTRAIT_SHARP_EYES_SOFT_BACKGROUND.jpg",
+            "captured_ts": 250.0,
+            "detected_category": "portrait",
+            "face_count": 1,
+            "has_person": True,
+            "person_sharpness": 35.0,
+            "global_sharpness": 16.0,
+            "subject_sharpness": 20.0,
+            "exposure_score": 82.0,
+            "composition_score": 78.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "abababababababab",
+            "faces": [
+                {"blink_left": 0.05, "blink_right": 0.05, "eye_sharpness": 78.0, "smile_score": 0.7}
+            ],
+        },
+        {
+            "id": 19,
+            "file_name": "PORTRAIT_SHARP_BACKGROUND_SOFT_EYES.jpg",
+            "captured_ts": 251.0,
+            "detected_category": "portrait",
+            "face_count": 1,
+            "has_person": True,
+            "person_sharpness": 60.0,
+            "global_sharpness": 90.0,
+            "subject_sharpness": 92.0,
+            "exposure_score": 82.0,
+            "composition_score": 78.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "abababababababab",
+            "faces": [
+                {"blink_left": 0.05, "blink_right": 0.05, "eye_sharpness": 55.0, "smile_score": 0.7}
+            ],
+        },
+    ]
+
+    settings = CullingSettings(
+        culling_mode="automated",
+        session_profile="portrait",
+        aggressiveness="balanced",
+    )
+    decisions = {d["photo_id"]: d for d in run_culling_decisions(photos, settings)}
+
+    assert decisions[18]["ai_status"] == "selected"
+    assert decisions[18]["is_stack_key"] == 1
+    assert decisions[19]["ai_status"] == "duplicate"
+
+
 def test_landscape_culling_uses_global_sharpness_and_exposure():
     emb = _unit_vec(21)
     photos = [

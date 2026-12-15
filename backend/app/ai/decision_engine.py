@@ -85,6 +85,24 @@ def compute_category_score(
     return round(float(max(0.0, min(100.0, score))), 2)
 
 
+def _person_focus_score(photo: Dict[str, Any], eye_sharpness: float) -> float | None:
+    face_count = int(photo.get("face_count") or 0)
+    if not bool(photo.get("has_person")) and face_count == 0:
+        return None
+
+    person_sharpness = photo.get("person_sharpness")
+    if person_sharpness is None:
+        person_sharpness = (
+            eye_sharpness if face_count > 0 else photo.get("subject_sharpness", 0.0)
+        )
+
+    # Sharp eyes are stronger evidence of portrait focus than a soft background or body.
+    focus_score = float(person_sharpness)
+    if face_count > 0:
+        focus_score = max(focus_score, eye_sharpness)
+    return focus_score
+
+
 def _check_technical_failure(
     photo: Dict[str, Any],
     category: str,
@@ -95,18 +113,14 @@ def _check_technical_failure(
     if bool(photo.get("is_accidental")):
         return "accidental", "Foto acidental ou sem detalhe útil detetada"
 
-    face_count = int(photo.get("face_count") or 0)
     sharp_threshold = settings.sharpness_min_threshold
 
     if any_closed_eyes and category in ("portrait", "wedding_event"):
         return "closed_eyes", "Olhos fechados ou a piscar detetados"
 
-    has_person = bool(photo.get("has_person")) or face_count > 0
-    if has_person:
-        person_sharpness = photo.get("person_sharpness")
-        if person_sharpness is None:
-            person_sharpness = eye_sharpness if face_count > 0 else photo.get("subject_sharpness", 0.0)
-        relevant_sharp = float(person_sharpness)
+    person_focus = _person_focus_score(photo, eye_sharpness)
+    if person_focus is not None:
+        relevant_sharp = person_focus
         if relevant_sharp < sharp_threshold:
             return "blurry", f"Pessoa/rosto fora de foco ({relevant_sharp:.0f} < {sharp_threshold:.0f})"
     elif category in ("sports_action", "product"):
@@ -171,12 +185,8 @@ def run_culling_decisions(
         # Sort candidates by health first, then highest score
         def rank_key(item: Dict[str, Any]) -> Tuple[int, float, float]:
             photo = item["photo"]
-            face_count = int(photo.get("face_count") or 0)
-            has_person = bool(photo.get("has_person")) or face_count > 0
-            person_focus = photo.get("person_sharpness")
-            if person_focus is None and face_count > 0:
-                person_focus = item["eye_sharpness"]
-            focus_score = float(person_focus) if has_person and person_focus is not None else item["score"]
+            person_focus = _person_focus_score(photo, item["eye_sharpness"])
+            focus_score = person_focus if person_focus is not None else item["score"]
             return (1 if item["fail_status"] is None else 0, focus_score, item["score"])
 
         ranked = sorted(evaluated, key=rank_key, reverse=True)

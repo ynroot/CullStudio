@@ -123,6 +123,11 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+  removeAlbumPhotos: (albumId: number, photoIds: number[]) =>
+    req<{ ok: boolean; removed_count: number }>(`/api/albums/${albumId}/photos`, {
+      method: "DELETE",
+      body: JSON.stringify({ photo_ids: photoIds }),
+    }),
   exportAlbum: (
     albumId: number,
     payload: {
