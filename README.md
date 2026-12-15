@@ -16,10 +16,13 @@ CullStudio is a desktop app for reviewing photo shoots and using AI-assisted pho
 - Export XMP sidecars or copy/move selected photos.
 - Keep the photo catalog and processing on the local computer.
 - Choose Portuguese, English, or French; by default the interface follows the system language.
+- Use the matching light/dark CullStudio icon in the home screen and desktop window/dock as the operating system appearance changes.
 
 AI model files may download the first time the app prepares its models. After they are cached, the app can work offline.
 
 Corrections are example-based local learning, not fine-tuning of the bundled AI models. CullStudio compares analyzed photo embeddings with your corrected examples and only surfaces suggestions above a high similarity threshold; review suggestions before applying them. Correcting a photo as having no people makes culling ignore its detected faces, while retaining the original detections for reference. Corrections persist in the local database and are removed if their album is deleted.
+
+The desktop app switches between `icon/darkMode.png` and `icon/clairMode.png` when the operating system appearance changes. The packaged installer icon uses the light variant as its static default; the running window and macOS Dock icon follow the current system appearance.
 
 ## Requirements
 

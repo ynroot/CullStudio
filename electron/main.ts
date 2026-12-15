@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from "electron";
 import { ChildProcess, execFile, spawn } from "child_process";
 import * as fs from "fs";
 import * as http from "http";
@@ -10,6 +10,20 @@ const BACKEND_URL = `http://${BACKEND_HOST}:${BACKEND_PORT}`;
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
+
+function updateAppIcon(): void {
+  const fileName = nativeTheme.shouldUseDarkColors ? "darkMode.png" : "clairMode.png";
+  const iconRoot = app.isPackaged
+    ? path.join(process.resourcesPath, "icon")
+    : path.resolve(__dirname, "..", "icon");
+  const iconPath = path.join(iconRoot, fileName);
+  if (mainWindow && process.platform !== "darwin") {
+    mainWindow.setIcon(iconPath);
+  }
+  if (process.platform === "darwin") {
+    app.dock?.setIcon(iconPath);
+  }
+}
 
 function checkUrlReady(url: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -115,6 +129,7 @@ async function createWindow(): Promise<void> {
       webSecurity: true,
     },
   });
+  updateAppIcon();
 
   const devUrl = "http://127.0.0.1:5173";
   if (await checkUrlReady(devUrl)) {
@@ -247,6 +262,8 @@ app.whenReady().then(createWindow).catch((error: unknown) => {
   dialog.showErrorBox("CullStudio could not start", message);
   app.quit();
 });
+
+nativeTheme.on("updated", updateAppIcon);
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

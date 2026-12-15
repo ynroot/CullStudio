@@ -20,22 +20,32 @@
   "build": {
     "appId": "com.cullstudio.app",
     "productName": "CullStudio",
-    "directories": {
-      "output": "release"
-    },
     "files": [
       "dist-electron/**/*",
       "frontend/dist/**/*",
       "package.json"
     ],
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "buildResources": "build",
+      "output": "release"
+    },
     "extraResources": [
       {
         "from": "backend/dist/cullstudio-backend",
         "to": "backend"
+      },
+      {
+        "from": "icon",
+        "to": "icon",
+        "filter": [
+          "darkMode.png",
+          "clairMode.png"
+        ]
       }
     ],
-    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "mac": {
+      "icon": "build/icon.icns",
       "target": [
         "dmg",
         "zip"
@@ -44,6 +54,7 @@
       "identity": null
     },
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis"
       ]
@@ -53,6 +64,7 @@
       "allowToChangeInstallationDirectory": true
     },
     "linux": {
+      "icon": "build/icon.png",
       "target": [
         "AppImage",
         "deb"

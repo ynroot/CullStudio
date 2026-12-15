@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  Aperture,
   CheckCircle2,
   Cpu,
   FolderPlus,
@@ -11,6 +10,8 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
+import darkModeIcon from "../../../icon/darkMode.png";
+import clairModeIcon from "../../../icon/clairMode.png";
 import { AIHealth, AlbumSummary } from "../types/cull";
 import { LanguageSelect, useI18n } from "../i18n";
 
@@ -104,9 +105,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* Top macOS drag bar */}
       <header className="drag-region flex items-center justify-between px-6 pt-4 pb-3 border-b border-zinc-800/80 bg-[#11141c]">
         <div className="flex items-center gap-3 pl-16">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
-            <Aperture className="w-5 h-5 text-zinc-950" />
-          </div>
+          <picture className="h-10 w-10 shrink-0">
+            <source media="(prefers-color-scheme: dark)" srcSet={darkModeIcon} />
+            <img src={clairModeIcon} alt="" className="h-full w-full object-contain" />
+          </picture>
           <div>
             <h1 className="text-base font-bold tracking-tight text-white">CullStudio</h1>
             <p className="text-[11px] text-zinc-400">{t("CullStudio · Triagem de fotografias com IA")}</p>
