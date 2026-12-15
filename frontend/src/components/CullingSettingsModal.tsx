@@ -7,6 +7,7 @@ import {
   CullingSettings,
   SessionProfile,
 } from "../types/cull";
+import { useI18n } from "../i18n";
 
 interface CullingSettingsModalProps {
   settings: CullingSettings;
@@ -19,6 +20,7 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
   onClose,
   onApply,
 }) => {
+  const { t } = useI18n();
   const [settings, setSettings] = useState<CullingSettings>(initial);
   const [saving, setSaving] = useState(false);
 
@@ -47,7 +49,7 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-5 h-5 text-emerald-400" />
             <h2 className="text-base font-semibold text-zinc-100">
-              Ajustar Regras de Culling IA (Instantâneo)
+              {t("Ajustar Regras de Culling IA (Instantâneo)")}
             </h2>
           </div>
           <button
@@ -62,7 +64,7 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-zinc-400 mb-1">
-                Modo de Culling
+                {t("Modo de Culling")}
               </label>
               <select
                 value={settings.culling_mode}
@@ -71,14 +73,14 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
                 }
                 className="w-full rounded-xl border border-zinc-700 bg-[#0d0f14] px-3 py-2 text-xs text-zinc-100"
               >
-                <option value="automated">Automated AI Culling</option>
-                <option value="ai_assisted">AI-Assisted Culling</option>
-                <option value="manual">Manual Culling</option>
+                <option value="automated">{t("Automated AI Culling")}</option>
+                <option value="ai_assisted">{t("AI-Assisted Culling")}</option>
+                <option value="manual">{t("Manual Culling")}</option>
               </select>
             </div>
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-zinc-400 mb-1">
-                Perfil de Sessão
+                {t("Perfil de Sessão (Critério IA)")}
               </label>
               <select
                 value={settings.session_profile}
@@ -87,19 +89,19 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
                 }
                 className="w-full rounded-xl border border-zinc-700 bg-[#0d0f14] px-3 py-2 text-xs text-zinc-100"
               >
-                <option value="auto">Automático (Deteção de Cena)</option>
-                <option value="portrait">Portrait / Retrato</option>
-                <option value="wedding_event">Casamento / Eventos</option>
-                <option value="landscape">Landscape / Arquitetura</option>
-                <option value="sports_action">Desporto / Ação</option>
-                <option value="product">Produto / Detalhes</option>
+                <option value="auto">{t("Automático (Deteção de Cena)")}</option>
+                <option value="portrait">{t("Portrait / Retrato")}</option>
+                <option value="wedding_event">{t("Casamento / Eventos")}</option>
+                <option value="landscape">{t("Landscape / Arquitetura")}</option>
+                <option value="sports_action">{t("Desporto / Ação")}</option>
+                <option value="product">{t("Produto / Detalhes")}</option>
               </select>
             </div>
           </div>
 
           <div>
             <label className="block text-[11px] uppercase tracking-wider text-zinc-400 mb-2">
-              Presets de Agressividade
+              {t("Presets de Agressividade")}
             </label>
             <div className="grid grid-cols-3 gap-2">
               {(["conservative", "balanced", "aggressive"] as Aggressiveness[]).map((a) => (
@@ -114,10 +116,10 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
                   }`}
                 >
                   {a === "conservative"
-                    ? "Conservador"
+                    ? t("Conservador")
                     : a === "balanced"
-                    ? "Equilibrado"
-                    : "Agressivo"}
+                    ? t("Equilibrado")
+                    : t("Agressivo")}
                 </button>
               ))}
             </div>
@@ -126,7 +128,7 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
           <div className="space-y-4 pt-2 border-t border-zinc-800/80">
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="text-zinc-300">Sensibilidade de Duplicados (Similaridade)</span>
+                <span className="text-zinc-300">{t("Sensibilidade de Duplicados (Similaridade)")}</span>
                 <span className="font-mono text-emerald-400">
                   {Math.round(settings.duplicate_similarity_threshold * 100)}%
                 </span>
@@ -146,13 +148,13 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
                 className="w-full accent-emerald-500"
               />
               <p className="text-[11px] text-zinc-500">
-                Valores mais baixos agrupam mais fotos parecidas no mesmo stack.
+                {t("Valores mais baixos agrupam mais fotos parecidas no mesmo stack.")}
               </p>
             </div>
 
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="text-zinc-300">Janela Temporal de Rajadas (EXIF)</span>
+                <span className="text-zinc-300">{t("Janela Temporal de Rajadas (EXIF)")}</span>
                 <span className="font-mono text-emerald-400">
                   {settings.duplicate_time_window_sec}s
                 </span>
@@ -175,7 +177,7 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
 
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="text-zinc-300">Tolerância a Olhos Fechados (Blink Threshold)</span>
+                <span className="text-zinc-300">{t("Tolerância a Olhos Fechados (Blink Threshold)")}</span>
                 <span className="font-mono text-emerald-400">
                   {Math.round(settings.closed_eyes_tolerance * 100)}%
                 </span>
@@ -195,13 +197,13 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
                 className="w-full accent-emerald-500"
               />
               <p className="text-[11px] text-zinc-500">
-                Mais baixo = mais rigoroso a rejeitar qualquer piscar de olhos.
+                {t("Mais baixo = mais rigoroso a rejeitar qualquer piscar de olhos.")}
               </p>
             </div>
 
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="text-zinc-300">Nitidez Mínima Exigida</span>
+                <span className="text-zinc-300">{t("Nitidez Mínima Exigida")}</span>
                 <span className="font-mono text-emerald-400">
                   {Math.round(settings.sharpness_min_threshold)}/100
                 </span>
@@ -225,7 +227,7 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
             <div className="grid grid-cols-2 gap-4 items-center">
               <div>
                 <div className="flex justify-between text-xs mb-1">
-                  <span className="text-zinc-300">Máx. Selecionadas / Stack</span>
+                  <span className="text-zinc-300">{t("Máx. Selecionadas / Stack")}</span>
                   <span className="font-mono text-emerald-400">{settings.max_keepers_per_stack}</span>
                 </div>
                 <input
@@ -256,7 +258,7 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
                   }
                   className="rounded border-zinc-700 bg-zinc-900 text-emerald-500"
                 />
-                Manter fotos únicas mesmo suaves
+                {t("Manter fotos únicas mesmo suaves")}
               </label>
             </div>
           </div>
@@ -267,7 +269,7 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
             onClick={onClose}
             className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200"
           >
-            Cancelar
+            {t("Cancelar")}
           </button>
           <button
             onClick={handleSave}
@@ -275,7 +277,7 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-5 py-2 text-xs font-semibold text-zinc-950 transition"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            {saving ? "A recalcular..." : "Aplicar Re-Cull Instantâneo"}
+            {saving ? t("A recalcular...") : t("Aplicar Re-Cull Instantâneo")}
           </button>
         </div>
       </div>

@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { AIHealth, AlbumSummary } from "../types/cull";
+import { LanguageSelect, useI18n } from "../i18n";
 
 interface ImportSelection {
   folderPath?: string;
@@ -37,6 +38,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenImport,
   onWarmupModels,
 }) => {
+  const { t } = useI18n();
   const [warming, setWarming] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -79,7 +81,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     try {
       await onCancelAlbum(albumId);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Não foi possível cancelar a análise.");
+      setActionError(err instanceof Error ? t(err.message) : t("Não foi possível cancelar a análise."));
     } finally {
       setActionAlbumId(null);
     }
@@ -91,7 +93,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     try {
       await onDeleteAlbum(albumId);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Não foi possível apagar o álbum.");
+      setActionError(err instanceof Error ? t(err.message) : t("Não foi possível apagar o álbum."));
     } finally {
       setActionAlbumId(null);
     }
@@ -107,16 +109,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
           <div>
             <h1 className="text-base font-bold tracking-tight text-white">CullStudio</h1>
-            <p className="text-[11px] text-zinc-400">AI Photo Culling · 100% Offline</p>
+            <p className="text-[11px] text-zinc-400">{t("CullStudio · Triagem de fotografias com IA")}</p>
           </div>
         </div>
 
         <div className="no-drag flex items-center gap-3">
+          <LanguageSelect />
           <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-[#0d0f14] px-3 py-1.5 text-xs text-zinc-300">
             <Cpu className="w-3.5 h-3.5 text-emerald-400" />
             <span>
-              {health?.ai.mps_available ? "Apple Silicon MPS" : "CPU Vision"} ·{" "}
-              {health?.ai.face_landmarker_cached ? "MediaPipe Ready" : "Fallback/Auto"}
+              {health?.ai.mps_available ? t("Apple Silicon MPS") : t("CPU Vision")} ·{" "}
+              {health?.ai.face_landmarker_cached ? t("MediaPipe Ready") : t("Fallback/Auto")}
             </span>
           </div>
           <button
@@ -129,14 +132,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             ) : (
               <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
             )}
-            {warming ? "A preparar modelos..." : "Pré-carregar IA"}
+            {warming ? t("A preparar modelos...") : t("Pré-carregar IA")}
           </button>
           <button
             onClick={() => onOpenImport()}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-xs font-semibold text-zinc-950 transition shadow-lg shadow-emerald-500/20"
           >
             <FolderPlus className="w-4 h-4" />
-            Novo Álbum
+            {t("Novo Álbum")}
           </button>
         </div>
       </header>
@@ -159,10 +162,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         >
           <UploadCloud className="w-10 h-10 text-emerald-400 mx-auto mb-3" />
           <h2 className="text-base font-semibold text-zinc-100">
-          Arrasta uma pasta ou fotografias, ou clica para importar
+            {t("Arrasta uma pasta ou fotografias, ou clica para importar")}
           </h2>
           <p className="text-xs text-zinc-400 mt-1">
-            Suporta RAW (CR2, CR3, NEF, ARW, RAF, ORF, DNG), JPEG, HEIC e PNG · Agrupamento automático de pares RAW+JPEG
+            {t("Suporta RAW (CR2, CR3, NEF, ARW, RAF, ORF, DNG), JPEG, HEIC e PNG · Agrupamento automático de pares RAW+JPEG")}
           </p>
         </div>
 
@@ -170,7 +173,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <section>
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
-              Álbuns Recentes ({albums.length})
+              {t("Álbuns Recentes ({count})", { count: albums.length })}
             </h3>
           </div>
           {actionError && (
@@ -181,7 +184,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           {albums.length === 0 ? (
             <div className="rounded-2xl border border-zinc-800/80 bg-[#12151e] p-10 text-center text-sm text-zinc-500">
-              Ainda não criaste nenhum álbum. Clica em <span className="text-emerald-400 font-medium">Novo Álbum</span> para começar o teu primeiro culling com IA.
+              {t("Ainda não criaste nenhum álbum. Clica em Novo Álbum para começar o teu primeiro culling com IA.")}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -215,10 +218,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                               }}
                               disabled={actionAlbumId === alb.id}
                               className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-amber-300 hover:bg-amber-500/10 disabled:opacity-50"
-                              title="Cancelar análise"
+                              title={t("Cancelar análise")}
                             >
                               <X className="h-3.5 w-3.5" />
-                              Cancelar
+                              {t("Cancelar")}
                             </button>
                           )}
                           <button
@@ -228,7 +231,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                             }}
                             disabled={actionAlbumId === alb.id}
                             className="p-1.5 rounded-lg text-zinc-600 hover:text-rose-400 hover:bg-rose-500/10 transition"
-                            title="Apagar álbum"
+                            title={t("Apagar álbum")}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -237,10 +240,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
                       <div className="flex flex-wrap gap-1.5 mt-3">
                         <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-300 uppercase">
-                          {alb.settings.session_profile}
+                          {t(alb.settings.session_profile)}
                         </span>
                         <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-300 uppercase">
-                          {alb.settings.aggressiveness}
+                          {t(alb.settings.aggressiveness)}
                         </span>
                       </div>
                     </div>
@@ -251,7 +254,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           <div className="flex items-center justify-between text-xs text-amber-300">
                             <span className="inline-flex items-center gap-1.5">
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              {alb.status === "scanning" ? "A indexar..." : "A analisar com IA..."}
+                              {alb.status === "scanning" ? t("A indexar...") : t("A analisar com IA...")}
                             </span>
                             <span>
                               {alb.analyzed_photos}/{alb.total_photos} ({pct}%)
@@ -265,10 +268,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           </div>
                         </div>
                       ) : alb.status === "error" ? (
-                        <div className="text-xs text-rose-400">Erro: {alb.error_message}</div>
+                        <div className="text-xs text-rose-400">
+                          {t("Erro: {message}", { message: t(alb.error_message ?? "") })}
+                        </div>
                       ) : alb.status === "cancelled" ? (
                         <div className="text-xs text-amber-300">
-                          Análise cancelada · {alb.analyzed_photos}/{alb.total_photos} fotos analisadas
+                          {t("Análise cancelada · {analyzed}/{total} fotos analisadas", {
+                            analyzed: alb.analyzed_photos,
+                            total: alb.total_photos,
+                          })}
                         </div>
                       ) : (
                         <div className="grid grid-cols-3 gap-2 pt-3 border-t border-zinc-800/80 text-center">
@@ -277,18 +285,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               {alb.selected_count}
                             </div>
-                            <div className="text-[10px] text-zinc-500">Selecionadas</div>
+                            <div className="text-[10px] text-zinc-500">{t("Selecionadas")}</div>
                           </div>
                           <div>
                             <div className="text-sm font-bold text-amber-400 flex items-center justify-center gap-1">
                               <Layers className="w-3.5 h-3.5" />
                               {alb.duplicate_count}
                             </div>
-                            <div className="text-[10px] text-zinc-500">Duplicados</div>
+                            <div className="text-[10px] text-zinc-500">{t("Duplicados")}</div>
                           </div>
                           <div>
                             <div className="text-sm font-bold text-zinc-300">{alb.total_photos}</div>
-                            <div className="text-[10px] text-zinc-500">Total</div>
+                            <div className="text-[10px] text-zinc-500">{t("Total")}</div>
                           </div>
                         </div>
                       )}

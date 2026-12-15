@@ -11,6 +11,7 @@ import {
   FolderInspection,
   SessionProfile,
 } from "../types/cull";
+import { useI18n } from "../i18n";
 
 interface ImportModalProps {
   initialFolder?: string;
@@ -58,6 +59,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const { t } = useI18n();
   const [folderPath, setFolderPath] = useState(initialFolder);
   const [selectedFiles, setSelectedFiles] = useState(initialSelectedFiles);
   const [albumName, setAlbumName] = useState("");
@@ -87,10 +89,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const handleBrowse = async () => {
     if (window.cullAPI?.selectFolder) {
       try {
-        const picked = await window.cullAPI.selectFolder("Escolher Pasta de Fotografias");
+        const picked = await window.cullAPI.selectFolder(t("Escolher Pasta de Fotografias"));
         if (picked) setSelection(picked);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Não foi possível escolher a pasta.");
+        setError(err instanceof Error ? t(err.message) : t("Não foi possível escolher a pasta."));
       }
     }
   };
@@ -98,11 +100,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const handleSelectPhotos = async () => {
     if (!window.cullAPI?.selectPhotos || !window.cullAPI.resolvePaths) return;
     try {
-      const paths = await window.cullAPI.selectPhotos("Selecionar Fotografias");
+      const paths = await window.cullAPI.selectPhotos(t("Selecionar Fotografias"));
       if (!paths?.length) return;
       const resolved = await window.cullAPI.resolvePaths(paths);
       if (!resolved) {
-        setError("Não foi possível resolver os caminhos das fotografias selecionadas.");
+        setError(t("Não foi possível resolver os caminhos das fotografias selecionadas."));
         return;
       }
       setSelection(
@@ -110,14 +112,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         resolved.isFileSelection ? resolved.selectedFiles : []
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível selecionar fotografias.");
+      setError(err instanceof Error ? t(err.message) : t("Não foi possível selecionar fotografias."));
     }
   };
 
   const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     if (!window.cullAPI?.isElectron || !window.cullAPI.resolvePaths) {
-      setError("Arrastar ficheiros está disponível na aplicação de computador.");
+      setError(t("Arrastar ficheiros está disponível na aplicação de computador."));
       return;
     }
     const paths = Array.from(e.dataTransfer.files)
@@ -126,7 +128,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     try {
       const resolved = await window.cullAPI.resolvePaths(paths);
       if (!resolved) {
-        setError("Não foi possível obter o caminho dos itens arrastados.");
+        setError(t("Não foi possível obter o caminho dos itens arrastados."));
         return;
       }
       setSelection(
@@ -134,7 +136,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         resolved.isFileSelection ? resolved.selectedFiles : []
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível ler os itens arrastados.");
+      setError(err instanceof Error ? t(err.message) : t("Não foi possível ler os itens arrastados."));
     }
   };
 
@@ -157,7 +159,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       }).catch((err: unknown) => {
         if (active) {
           setInspection(null);
-          setInspectionError(err instanceof Error ? err.message : "Não foi possível analisar a pasta.");
+          setInspectionError(err instanceof Error ? t(err.message) : t("Não foi possível analisar a pasta."));
         }
       }).finally(() => {
         if (active) setInspectionLoading(false);
@@ -180,7 +182,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         setBrowsePath(result.current_path);
       }
     }).catch((err: unknown) => {
-      if (active) setBrowseError(err instanceof Error ? err.message : "Não foi possível explorar pastas.");
+      if (active) setBrowseError(err instanceof Error ? t(err.message) : t("Não foi possível explorar pastas."));
     }).finally(() => {
       if (active) setBrowseLoading(false);
     });
@@ -200,7 +202,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!folderPath.trim()) {
-      setError("Seleciona ou escreve o caminho da pasta com fotografias.");
+      setError(t("Seleciona ou escreve o caminho da pasta com fotografias."));
       return;
     }
     setSubmitting(true);
@@ -214,7 +216,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         settings,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao criar álbum.");
+      setError(err instanceof Error ? t(err.message) : t("Erro ao criar álbum."));
       setSubmitting(false);
     }
   };
@@ -225,7 +227,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800/80">
           <div className="flex items-center gap-2.5">
             <Sparkles className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-lg font-semibold text-zinc-100">Novo Álbum de Culling</h2>
+            <h2 className="text-lg font-semibold text-zinc-100">{t("Novo Álbum de Culling")}</h2>
           </div>
           <button
             onClick={onClose}
@@ -243,7 +245,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         >
           <div>
             <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400 mb-1.5">
-              Pasta ou fotografias (RAW / JPEG / HEIC)
+              {t("Pasta ou fotografias (RAW / JPEG / HEIC)")}
             </label>
             <div className="flex gap-2">
               <input
@@ -253,7 +255,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   setFolderPath(e.target.value);
                   setSelectedFiles([]);
                 }}
-                placeholder="/Users/teu-utilizador/Pictures/Sessao"
+                placeholder={t("Caminho para a pasta de fotografias")}
                 className="flex-1 rounded-xl border border-zinc-700/80 bg-[#0d0f14] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
               />
               {window.cullAPI?.isElectron && (
@@ -264,7 +266,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                     className="inline-flex items-center gap-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 px-3 py-2.5 text-sm font-medium text-zinc-100 transition"
                   >
                     <FolderOpen className="w-4 h-4 text-emerald-400" />
-                    Pasta
+                    {t("Pasta")}
                   </button>
                   <button
                     type="button"
@@ -272,7 +274,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                     className="inline-flex items-center gap-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 px-3 py-2.5 text-sm font-medium text-zinc-100 transition"
                   >
                     <Images className="w-4 h-4 text-emerald-400" />
-                    Fotos
+                    {t("Fotos")}
                   </button>
                 </>
               )}
@@ -285,23 +287,23 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 className="inline-flex items-center gap-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 px-3 py-2.5 text-sm font-medium text-zinc-100 transition"
               >
                 <FolderTree className="w-4 h-4 text-emerald-400" />
-                Explorar
+                {t("Explorar")}
               </button>
             </div>
             {selectedFiles.length > 0 && (
               <p className="mt-1.5 text-xs text-emerald-300">
-                {selectedFiles.length} ficheiro(s) selecionado(s)
+                {t("Selecionado(s) ficheiro(s): {count}", { count: selectedFiles.length })}
               </p>
             )}
             {(inspectionLoading || inspection) && (
               <div className="mt-2 text-xs">
                 {inspectionLoading ? (
                   <span className="inline-flex items-center gap-1.5 text-zinc-400">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> A verificar caminho…
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t("A verificar caminho…")}
                   </span>
                 ) : inspection ? (
                   <span className={inspection.exists && inspection.total_photos > 0 ? "text-emerald-300" : "text-amber-300"}>
-                    {inspection.message}
+                    {t(inspection.message)}
                   </span>
                 ) : null}
               </div>
@@ -318,7 +320,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                     onClick={() => browseResult?.parent_path && setBrowsePath(browseResult.parent_path)}
                     className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
                   >
-                    <ChevronLeft className="h-4 w-4" /> Acima
+                    <ChevronLeft className="h-4 w-4" /> {t("Acima")}
                   </button>
                   <span className="min-w-0 flex-1 truncate text-right text-xs text-zinc-500">
                     {browseResult?.current_path ?? browsePath}
@@ -326,7 +328,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 </div>
                 {browseError && <p className="mb-2 text-xs text-rose-300">{browseError}</p>}
                 {browseLoading ? (
-                  <p className="py-4 text-center text-xs text-zinc-500">A carregar pastas…</p>
+                  <p className="py-4 text-center text-xs text-zinc-500">{t("A carregar pastas…")}</p>
                 ) : browseResult ? (
                   <div className="max-h-44 space-y-1 overflow-y-auto">
                     {browseResult.quick_roots.map((root) => (
@@ -336,7 +338,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                         onClick={() => setBrowsePath(root.path)}
                         className="mr-1 mb-1 rounded-md bg-zinc-800 px-2 py-1 text-[11px] text-emerald-300 hover:bg-zinc-700"
                       >
-                        {root.name}
+                        {t(root.name)}
                       </button>
                     ))}
                     {browseResult.directories.map((directory) => (
@@ -348,7 +350,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                         >
                           <FolderOpen className="mr-1.5 inline h-3.5 w-3.5 text-emerald-400" />
                           {directory.name}
-                          {directory.photo_count > 0 && <span className="ml-2 text-zinc-500">{directory.photo_count} fotos</span>}
+                          {directory.photo_count > 0 && (
+                            <span className="ml-2 text-zinc-500">
+                              {t("{count} fotos", { count: directory.photo_count })}
+                            </span>
+                          )}
                         </button>
                         <button
                           type="button"
@@ -358,12 +364,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                           }}
                           className="rounded px-2 py-1 text-[10px] text-emerald-300 hover:bg-emerald-500/10"
                         >
-                          Escolher
+                          {t("Escolher")}
                         </button>
                       </div>
                     ))}
                     {browseResult.directories.length === 0 && (
-                      <p className="py-3 text-center text-xs text-zinc-500">Sem subpastas nesta localização.</p>
+                      <p className="py-3 text-center text-xs text-zinc-500">{t("Sem subpastas nesta localização.")}</p>
                     )}
                   </div>
                 ) : null}
@@ -374,19 +380,19 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400 mb-1.5">
-                Nome do Álbum
+                {t("Nome do Álbum")}
               </label>
               <input
                 type="text"
                 value={albumName}
                 onChange={(e) => setAlbumName(e.target.value)}
-                placeholder="Automático (nome da pasta)"
+                placeholder={t("Automático (nome da pasta)")}
                 className="w-full rounded-xl border border-zinc-700/80 bg-[#0d0f14] px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
               />
             </div>
             <div>
               <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400 mb-1.5">
-                Perfil de Sessão (Critério IA)
+                {t("Perfil de Sessão (Critério IA)")}
               </label>
               <select
                 value={settings.session_profile}
@@ -400,7 +406,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               >
                 {PROFILE_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
-                    {opt.label}
+                    {t(opt.label)}
                   </option>
                 ))}
               </select>
@@ -409,7 +415,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
           <div>
             <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400 mb-2">
-              Modo de Culling
+              {t("Modo de Culling")}
             </label>
             <div className="grid grid-cols-3 gap-2.5">
               {MODE_OPTIONS.map((m) => {
@@ -425,8 +431,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                         : "border-zinc-800 bg-[#0d0f14] hover:border-zinc-700"
                     }`}
                   >
-                    <div className="text-xs font-semibold text-zinc-100">{m.title}</div>
-                    <div className="text-[11px] text-zinc-400 mt-1 leading-snug">{m.desc}</div>
+                    <div className="text-xs font-semibold text-zinc-100">{t(m.title)}</div>
+                    <div className="text-[11px] text-zinc-400 mt-1 leading-snug">{t(m.desc)}</div>
                   </button>
                 );
               })}
@@ -437,7 +443,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             <div>
               <label className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-zinc-400 mb-2">
                 <Sliders className="w-3.5 h-3.5" />
-                Nível de Agressividade
+                {t("Nível de Agressividade")}
               </label>
               <div className="grid grid-cols-3 gap-2.5">
                 {(
@@ -459,8 +465,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                           : "border-zinc-800 bg-[#0d0f14] hover:border-zinc-700"
                       }`}
                     >
-                      <div className="text-xs font-semibold text-zinc-100">{lvl.title}</div>
-                      <div className="text-[11px] text-zinc-400 mt-0.5">{lvl.sub}</div>
+                      <div className="text-xs font-semibold text-zinc-100">{t(lvl.title)}</div>
+                      <div className="text-[11px] text-zinc-400 mt-0.5">{t(lvl.sub)}</div>
                     </button>
                   );
                 })}
@@ -476,7 +482,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 onChange={(e) => setIncludeSubfolders(e.target.checked)}
                 className="rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
               />
-              Incluir subpastas
+              {t("Incluir subpastas")}
             </label>
             <label className="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
               <input
@@ -487,7 +493,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 }
                 className="rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
               />
-              Agrupar pares RAW + JPEG juntos
+              {t("Agrupar pares RAW + JPEG juntos")}
             </label>
           </div>
 
@@ -503,14 +509,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               onClick={onClose}
               className="rounded-xl px-4 py-2 text-sm font-medium text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800"
             >
-              Cancelar
+              {t("Cancelar")}
             </button>
             <button
               type="submit"
               disabled={submitting}
               className="rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-zinc-950 transition shadow-lg shadow-emerald-500/20"
             >
-              {submitting ? "A iniciar..." : "Importar e Iniciar Culling IA"}
+              {submitting ? t("A iniciar...") : t("Importar e Iniciar Culling IA")}
             </button>
           </div>
         </form>

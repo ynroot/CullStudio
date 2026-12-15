@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { AlbumSummary, ViewMode } from "../types/cull";
+import { LanguageSelect, useI18n } from "../i18n";
 
 interface TopToolbarProps {
   album: AlbumSummary;
@@ -37,6 +38,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenSettings,
   onOpenExport,
 }) => {
+  const { t } = useI18n();
   const [showShortcuts, setShowShortcuts] = useState(false);
 
   const isWorking = album.status === "scanning" || album.status === "analyzing";
@@ -54,7 +56,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:text-white hover:bg-zinc-800 transition"
         >
           <ArrowLeft className="w-4 h-4" />
-          Álbuns
+          {t("Álbuns")}
         </button>
         <div className="h-4 w-px bg-zinc-800" />
         <div className="min-w-0">
@@ -62,15 +64,22 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             {album.name}
           </div>
           <div className="text-[11px] text-zinc-500">
-            {album.selected_count} selecionadas · {album.total_photos} fotos ·{" "}
-            <span className="uppercase">{album.settings.session_profile}</span>
+            {t("{selected} selecionadas · {total} fotos ·", {
+              selected: album.selected_count,
+              total: album.total_photos,
+            })}{" "}
+            <span className="uppercase">{t(album.settings.session_profile)}</span>
           </div>
         </div>
         {isWorking && (
           <div className="flex items-center gap-2 rounded-full bg-amber-500/10 border border-amber-500/30 px-3 py-1 text-xs text-amber-300">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
             <span>
-              IA {album.analyzed_photos}/{album.total_photos} ({pct}%)
+              {t("IA {analyzed}/{total} ({percent}%)", {
+                analyzed: album.analyzed_photos,
+                total: album.total_photos,
+                percent: pct,
+              })}
             </span>
           </div>
         )}
@@ -96,10 +105,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                   ? "bg-zinc-800 text-white shadow"
                   : "text-zinc-400 hover:text-zinc-200"
               }`}
-              title={`${item.label} (${item.keyHint})`}
+              title={`${t(item.label)} (${item.keyHint})`}
             >
               <Icon className="w-3.5 h-3.5" />
-              {item.label}
+              {t(item.label)}
             </button>
           );
         })}
@@ -107,6 +116,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
       {/* Right: Stack toggle, size, shortcuts, AI Settings, Export */}
       <div className="no-drag flex items-center gap-2">
+        <LanguageSelect />
         {viewMode === "grid" && (
           <>
             <button
@@ -116,10 +126,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                   ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
                   : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
               }`}
-              title="Agrupar/Desagrupar Stacks de Duplicados"
+              title={t("Agrupar/Desagrupar Stacks de Duplicados")}
             >
               <Layers className="w-3.5 h-3.5" />
-              {collapseStacks ? "Stacks Agrupados" : "Tudo Expandido"}
+              {collapseStacks ? t("Stacks Agrupados") : t("Tudo Expandido")}
             </button>
             <input
               type="range"
@@ -128,7 +138,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               value={thumbSize}
               onChange={(e) => onChangeThumbSize(Number(e.target.value))}
               className="w-20 accent-emerald-500 cursor-pointer"
-              title="Tamanho das miniaturas"
+              title={t("Tamanho das miniaturas")}
             />
           </>
         )}
@@ -137,13 +147,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <button
             onClick={() => setShowShortcuts((s) => !s)}
             className="p-2 rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800"
-            title="Atalhos de Teclado"
+            title={t("Atalhos de Teclado")}
           >
             <Keyboard className="w-4 h-4" />
           </button>
           {showShortcuts && (
             <div className="absolute right-0 mt-2 w-72 rounded-xl border border-zinc-700 bg-[#151822] p-4 shadow-2xl text-xs z-50 space-y-1.5">
-              <div className="font-semibold text-zinc-100 mb-2">Atalhos Profissionais</div>
+              <div className="font-semibold text-zinc-100 mb-2">{t("Atalhos Profissionais")}</div>
               {[
                 ["← / →", "Navegar fotos"],
                 ["P / X / U", "Pick / Reject / Limpar"],
@@ -158,7 +168,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                   <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300">
                     {k}
                   </kbd>
-                  <span className="text-zinc-400">{d}</span>
+                  <span className="text-zinc-400">{t(d)}</span>
                 </div>
               ))}
             </div>
@@ -170,7 +180,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-800/80 hover:bg-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-100 transition"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-          Regras IA
+          {t("Regras IA")}
         </button>
 
         <button
@@ -178,7 +188,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition shadow-md shadow-emerald-500/15"
         >
           <Download className="w-3.5 h-3.5" />
-          Exportar / XMP
+          {t("Exportar / XMP")}
         </button>
       </div>
     </header>

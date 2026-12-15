@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Eye, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { resolveMediaUrl } from "../api/client";
 import { Photo, STATUS_META } from "../types/cull";
+import { useI18n } from "../i18n";
 
 interface LoupeViewProps {
   photo: Photo | null;
@@ -20,6 +21,7 @@ export const LoupeView: React.FC<LoupeViewProps> = ({
   onPrev,
   onNext,
 }) => {
+  const { t } = useI18n();
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
@@ -46,7 +48,7 @@ export const LoupeView: React.FC<LoupeViewProps> = ({
   if (!photo) {
     return (
       <div className="flex-1 flex items-center justify-center text-sm text-zinc-500">
-        Seleciona uma fotografia para abrir na Lupa.
+        {t("Seleciona uma fotografia para abrir na Lupa.")}
       </div>
     );
   }
@@ -63,7 +65,7 @@ export const LoupeView: React.FC<LoupeViewProps> = ({
             className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-semibold border ${meta.bg} ${meta.color} ${meta.border}`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
-            {meta.label}
+            {t(meta.label)}
           </span>
           <span className="font-medium text-zinc-200">{photo.file_name}</span>
           <span className="text-zinc-500">
@@ -82,10 +84,10 @@ export const LoupeView: React.FC<LoupeViewProps> = ({
                 ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
                 : "border-zinc-700 bg-zinc-800/80 text-zinc-300 hover:text-white"
             }`}
-            title="Zoom nos olhos / 100% (Z)"
+            title={t("Zoom nos olhos / 100% (Z)")}
           >
             <Eye className="w-3.5 h-3.5" />
-            Zoom Olhos (Z)
+            {t("Zoom Olhos (Z)")}
           </button>
           <button
             onClick={() => setZoom((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
@@ -106,7 +108,7 @@ export const LoupeView: React.FC<LoupeViewProps> = ({
               setPan({ x: 0, y: 0 });
             }}
             className="p-1.5 rounded-lg bg-zinc-800/80 text-zinc-300 hover:text-white"
-            title="Repor zoom"
+            title={t("Repor zoom")}
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { resolveMediaUrl } from "../api/client";
 import { COLOR_DOT_CLASS, Photo, STATUS_META, UserFlag } from "../types/cull";
+import { useI18n } from "../i18n";
 
 interface GridViewProps {
   photos: Photo[];
@@ -39,6 +40,7 @@ export const GridView: React.FC<GridViewProps> = ({
   onCompareStack,
   onSetFlag,
 }) => {
+  const { t } = useI18n();
   const displayPhotos = React.useMemo(() => {
     if (!collapseStacks) return photos;
     const seenStacks = new Set<number>();
@@ -70,7 +72,7 @@ export const GridView: React.FC<GridViewProps> = ({
   if (displayPhotos.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center text-sm text-zinc-500">
-        Nenhuma fotografia corresponde aos filtros atuais.
+        {t("Nenhuma fotografia corresponde aos filtros atuais.")}
       </div>
     );
   }
@@ -116,7 +118,7 @@ export const GridView: React.FC<GridViewProps> = ({
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-xs text-zinc-600">
-                    A carregar...
+                    {t("A carregar...")}
                   </div>
                 )}
 
@@ -126,12 +128,12 @@ export const GridView: React.FC<GridViewProps> = ({
                     className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-md border ${meta.bg} ${meta.color} ${meta.border}`}
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
-                    {meta.label}
+                    {t(meta.label)}
                   </span>
                   {photo.is_stack_key && isStacked && (
                     <span
                       className="rounded-md bg-emerald-500/90 text-zinc-950 px-1.5 py-0.5 text-[10px] font-bold inline-flex items-center gap-0.5"
-                      title="Key Photo do Stack"
+                      title={t("Key Photo do Stack")}
                     >
                       <Crown className="w-2.5 h-2.5" />
                       Key
@@ -152,7 +154,7 @@ export const GridView: React.FC<GridViewProps> = ({
                           ? "bg-amber-500 text-zinc-950 border-amber-400"
                           : "bg-black/70 text-amber-300 border-amber-500/40 hover:bg-amber-500 hover:text-zinc-950"
                       }`}
-                      title={isExpanded ? "Colapsar stack" : "Expandir stack"}
+                      title={t(isExpanded ? "Colapsar stack" : "Expandir stack")}
                     >
                       <Layers className="w-3 h-3" />
                       {photo.stack_size}
@@ -169,7 +171,7 @@ export const GridView: React.FC<GridViewProps> = ({
                 {photo.has_closed_eyes && (
                   <div
                     className="absolute bottom-2 left-2 rounded-md bg-orange-500/90 text-zinc-950 px-1.5 py-0.5 text-[10px] font-bold inline-flex items-center gap-1"
-                    title="Olhos fechados detetados"
+                    title={t("Olhos fechados detetados")}
                   >
                     <EyeOff className="w-3 h-3" />
                     Olhos
@@ -188,7 +190,7 @@ export const GridView: React.FC<GridViewProps> = ({
                         ? "bg-emerald-500 text-zinc-950 border-emerald-400"
                         : "bg-black/70 text-zinc-200 border-zinc-700 hover:bg-emerald-500 hover:text-zinc-950"
                     }`}
-                    title="Pick (P)"
+                    title={t("Pick (P)")}
                   >
                     <Check className="w-3.5 h-3.5" />
                   </button>
@@ -202,7 +204,7 @@ export const GridView: React.FC<GridViewProps> = ({
                         ? "bg-rose-500 text-white border-rose-400"
                         : "bg-black/70 text-zinc-200 border-zinc-700 hover:bg-rose-500 hover:text-white"
                     }`}
-                    title="Reject (X)"
+                    title={t("Reject (X)")}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -213,7 +215,7 @@ export const GridView: React.FC<GridViewProps> = ({
                         onCompareStack(photo);
                       }}
                       className="p-1.5 rounded-lg bg-black/70 text-zinc-200 border border-zinc-700 hover:bg-sky-500 hover:text-zinc-950 backdrop-blur-md transition"
-                      title="Comparar Stack (C)"
+                      title={t("Comparar Stack (C)")}
                     >
                       <Columns2 className="w-3.5 h-3.5" />
                     </button>

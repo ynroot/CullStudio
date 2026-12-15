@@ -20,6 +20,7 @@ import { GridView } from "./GridView";
 import { InspectorPanel } from "./InspectorPanel";
 import { LoupeView } from "./LoupeView";
 import { TopToolbar } from "./TopToolbar";
+import { useI18n } from "../i18n";
 
 interface WorkspaceProps {
   albumId: number;
@@ -39,6 +40,7 @@ const DEFAULT_FILTERS: FilterState = {
 };
 
 export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
+  const { t } = useI18n();
   const [apiBase, setApiBase] = useState("");
   const [album, setAlbum] = useState<AlbumSummary | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -270,7 +272,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   if (!album) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[#0d0f14] text-sm text-zinc-400">
-        A carregar álbum...
+        {t("A carregar álbum...")}
       </div>
     );
   }

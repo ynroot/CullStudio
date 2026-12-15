@@ -9,6 +9,7 @@ CullStudio is a desktop app for reviewing photo shoots and using AI-assisted pho
 - Use technical and AI-assisted signals such as sharpness, faces, and scene category.
 - Export XMP sidecars or copy/move selected photos.
 - Keep the photo catalog and processing on the local computer.
+- Choose Portuguese, English, or French; by default the interface follows the system language.
 
 AI model files may download the first time the app prepares its models. After they are cached, the app can work offline.
 

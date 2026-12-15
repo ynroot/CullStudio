@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { CheckCircle2, Copy, Download, ExternalLink, FileCode2, FolderInput, FolderOpen, X } from "lucide-react";
 import { api } from "../api/client";
 import { AlbumSummary } from "../types/cull";
+import { useI18n } from "../i18n";
 
 interface ExportModalProps {
   album: AlbumSummary;
@@ -16,6 +17,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onClose,
   onExportComplete,
 }) => {
+  const { t } = useI18n();
   const [mode, setMode] = useState<"xmp_sidecar" | "copy_selected" | "move_selected">("xmp_sidecar");
   const [filterScope, setFilterScope] = useState<"selected_or_picked" | "rating_gte_1">("selected_or_picked");
   const [destFolder, setDestFolder] = useState("");
@@ -33,7 +35,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const pickDest = async () => {
     if (window.cullAPI?.selectFolder) {
-      const p = await window.cullAPI.selectFolder("Escolher Pasta de Destino");
+      const p = await window.cullAPI.selectFolder(t("Escolher Pasta de Destino"));
       if (p) setDestFolder(p);
     }
   };
@@ -54,11 +56,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         try {
           await onExportComplete();
         } catch {
-          setError("A exportação terminou, mas não foi possível atualizar a vista do álbum.");
+          setError(t("A exportação terminou, mas não foi possível atualizar a vista do álbum."));
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao exportar.");
+      setError(err instanceof Error ? t(err.message) : t("Erro ao exportar."));
     } finally {
       setRunning(false);
     }
@@ -76,7 +78,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <div className="flex items-center gap-2">
             <Download className="w-5 h-5 text-emerald-400" />
             <h2 className="text-base font-semibold text-zinc-100">
-              Exportar Culling & Metadados XMP
+              {t("Exportar Culling & Metadados XMP")}
             </h2>
           </div>
           <button
@@ -90,7 +92,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         <div className="p-6 space-y-5 text-sm">
           <div>
             <label className="block text-[11px] uppercase tracking-wider text-zinc-400 mb-2">
-              Ação de Exportação
+              {t("Ação de Exportação")}
             </label>
             <div className="grid grid-cols-3 gap-2">
               {[
@@ -127,8 +129,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     }`}
                   >
                     <Icon className="w-4 h-4 text-emerald-400 mb-1.5" />
-                    <div className="text-xs font-semibold text-zinc-100">{opt.title}</div>
-                    <div className="text-[11px] text-zinc-400 mt-0.5 leading-snug">{opt.desc}</div>
+                    <div className="text-xs font-semibold text-zinc-100">{t(opt.title)}</div>
+                    <div className="text-[11px] text-zinc-400 mt-0.5 leading-snug">{t(opt.desc)}</div>
                   </button>
                 );
               })}
@@ -138,14 +140,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           {mode !== "xmp_sidecar" && (
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-zinc-400 mb-1.5">
-                Pasta de Destino
+                {t("Pasta de Destino")}
               </label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={destFolder}
                   onChange={(e) => setDestFolder(e.target.value)}
-                  placeholder="/Users/teu-utilizador/Pictures/Selecionadas"
+                  placeholder={t("Caminho da pasta de destino")}
                   className="flex-1 rounded-xl border border-zinc-700 bg-[#0d0f14] px-3 py-2 text-xs text-zinc-100"
                 />
                 {window.cullAPI?.isElectron && (
@@ -155,7 +157,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 px-3 py-2 text-xs font-medium text-zinc-100"
                   >
                     <FolderOpen className="w-4 h-4 text-emerald-400" />
-                    Procurar
+                    {t("Procurar")}
                   </button>
                 )}
               </div>
@@ -164,7 +166,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
           <div>
             <label className="block text-[11px] uppercase tracking-wider text-zinc-400 mb-1.5">
-              Quais fotos incluir?
+              {t("Quais fotos incluir?")}
             </label>
             <select
               value={filterScope}
@@ -174,9 +176,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               className="w-full rounded-xl border border-zinc-700 bg-[#0d0f14] px-3 py-2 text-xs text-zinc-100"
             >
               <option value="selected_or_picked">
-                Selecionadas IA + Picks Manuais ({selectedCount} fotos)
+                {t("Selecionadas IA + Picks Manuais ({count} fotos)", { count: selectedCount })}
               </option>
-              <option value="rating_gte_1">Apenas fotos com ≥ 1 Estrela</option>
+              <option value="rating_gte_1">{t("Apenas fotos com ≥ 1 Estrela")}</option>
             </select>
           </div>
 
@@ -188,7 +190,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 onChange={(e) => setWriteXmpForAll(e.target.checked)}
                 className="rounded border-zinc-700 bg-zinc-900 text-emerald-500"
               />
-              Gravar etiquetas XMP para todo o álbum (Verde = Selecionada, Amarelo = Duplicado, Vermelho = Rejeitada)
+              {t("Gravar etiquetas XMP para todo o álbum (Verde = Selecionada, Amarelo = Duplicado, Vermelho = Rejeitada)")}
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -197,7 +199,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 onChange={(e) => setIncludePairedRaw(e.target.checked)}
                 className="rounded border-zinc-700 bg-zinc-900 text-emerald-500"
               />
-              Incluir ficheiros RAW emparelhados (RAW+JPEG)
+              {t("Incluir ficheiros RAW emparelhados (RAW+JPEG)")}
             </label>
           </div>
 
@@ -211,11 +213,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-2.5 text-xs">
               <div className="flex items-center gap-2 font-semibold text-emerald-300">
                 <CheckCircle2 className="w-4 h-4" />
-                Exportação concluída com sucesso!
+                {t("Exportação concluída com sucesso!")}
               </div>
               <div className="text-zinc-200">
-                {result.selected_count} selecionadas · {result.xmp_written} sidecars `.xmp` gravados
-                {result.files_transferred > 0 && ` · ${result.files_transferred} ficheiros transferidos`}
+                {t("{selected} selecionadas · {xmp} sidecars .xmp gravados", {
+                  selected: result.selected_count,
+                  xmp: result.xmp_written,
+                })}
+                {result.files_transferred > 0 &&
+                  ` · ${t("{count} ficheiros transferidos", { count: result.files_transferred })}`}
               </div>
               {result.warnings.length > 0 && (
                 <ul className="list-inside list-disc space-y-1 text-amber-300">
@@ -229,14 +235,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-100"
                   >
                     <ExternalLink className="w-3 h-3 text-sky-400" />
-                    Abrir no Lightroom Classic
+                    {t("Abrir no Lightroom Classic")}
                   </button>
                   <button
                     onClick={() => openInApp("Capture One")}
                     className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-100"
                   >
                     <ExternalLink className="w-3 h-3 text-amber-400" />
-                    Abrir no Capture One
+                    {t("Abrir no Capture One")}
                   </button>
                   <button
                     onClick={() =>
@@ -245,7 +251,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-100"
                   >
                     <FolderOpen className="w-3 h-3 text-emerald-400" />
-                    Abrir no Finder
+                    {t("Abrir no Finder")}
                   </button>
                 </div>
               )}
@@ -258,14 +264,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             onClick={onClose}
             className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200"
           >
-            Fechar
+            {t("Fechar")}
           </button>
           <button
             onClick={handleExport}
             disabled={running}
             className="rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 px-5 py-2 text-xs font-semibold text-zinc-950 transition"
           >
-            {running ? "A exportar..." : "Executar Exportação"}
+            {running ? t("A exportar...") : t("Executar Exportação")}
           </button>
         </div>
       </div>

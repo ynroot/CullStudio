@@ -3,6 +3,7 @@ import { api } from "./api/client";
 import { HomeScreen } from "./components/HomeScreen";
 import { ImportModal } from "./components/ImportModal";
 import { Workspace } from "./components/Workspace";
+import { I18nProvider } from "./i18n";
 import { AIHealth, AlbumSummary, CullingSettings } from "./types/cull";
 
 interface ImportSelection {
@@ -10,7 +11,7 @@ interface ImportSelection {
   selectedFiles?: string[];
 }
 
-export const App: React.FC = () => {
+const AppContent: React.FC = () => {
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
   const [health, setHealth] = useState<AIHealth | null>(null);
   const [activeAlbumId, setActiveAlbumId] = useState<number | null>(null);
@@ -105,5 +106,11 @@ export const App: React.FC = () => {
     </>
   );
 };
+
+export const App: React.FC = () => (
+  <I18nProvider>
+    <AppContent />
+  </I18nProvider>
+);
 
 export default App;

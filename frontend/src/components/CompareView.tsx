@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Check, Crown, Link2, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
 import { resolveMediaUrl } from "../api/client";
 import { Photo, STATUS_META, UserFlag } from "../types/cull";
+import { useI18n } from "../i18n";
 
 interface CompareViewProps {
   candidates: Photo[];
@@ -20,6 +21,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
   onSetFlag,
   onRemoveCandidate,
 }) => {
+  const { t } = useI18n();
   const [syncZoom, setSyncZoom] = useState(1);
   const [syncPan, setSyncPan] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
@@ -28,7 +30,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
   if (candidates.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center text-sm text-zinc-500">
-        Seleciona um stack ou 2–4 fotos para comparar lado a lado.
+        {t("Seleciona um stack ou 2–4 fotos para comparar lado a lado.")}
       </div>
     );
   }
@@ -49,9 +51,11 @@ export const CompareView: React.FC<CompareViewProps> = ({
         <div className="flex items-center gap-2 text-zinc-300">
           <Link2 className="w-3.5 h-3.5 text-emerald-400" />
           <span className="font-medium">
-            Comparação Sincronizada ({candidates.length} fotos)
+            {t("Comparação Sincronizada ({count} fotos)", { count: candidates.length })}
           </span>
-          <span className="text-zinc-500">· Arrasta qualquer painel para mover todas em simultâneo</span>
+          <span className="text-zinc-500">
+            {t("· Arrasta qualquer painel para mover todas em simultâneo")}
+          </span>
         </div>
         <div className="flex items-center gap-1.5">
           <button
@@ -75,7 +79,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
               setSyncPan({ x: 0, y: 0 });
             }}
             className="p-1.5 rounded-lg bg-zinc-800 text-zinc-300 hover:text-white"
-            title="Repor zoom sincronizado"
+            title={t("Repor zoom sincronizado")}
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -128,13 +132,13 @@ export const CompareView: React.FC<CompareViewProps> = ({
                   {isWinner && (
                     <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 text-[10px] font-semibold">
                       <Crown className="w-3 h-3" />
-                      Top IA
+                      {t("Top IA")}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="font-mono text-zinc-300">
-                    Score {Math.round(photo.overall_score)} · Foco{" "}
+                    {t("Score")} {Math.round(photo.overall_score)} · {t("Foco")}{" "}
                     {Math.round(
                       photo.face_count > 0 ? photo.eye_sharpness : photo.subject_sharpness
                     )}
@@ -149,7 +153,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
                         ? "bg-emerald-500 text-zinc-950"
                         : "bg-zinc-800 text-zinc-300 hover:bg-emerald-500 hover:text-zinc-950"
                     }`}
-                    title="Eleger (Pick)"
+                    title={t("Eleger (Pick)")}
                   >
                     <Check className="w-3 h-3" />
                   </button>
@@ -160,7 +164,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
                         onRemoveCandidate(photo.id);
                       }}
                       className="p-1 rounded bg-zinc-800 text-zinc-400 hover:text-white"
-                      title="Remover da comparação"
+                      title={t("Remover da comparação")}
                     >
                       <X className="w-3 h-3" />
                     </button>
