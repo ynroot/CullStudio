@@ -14,7 +14,7 @@
     "release:mac": "node scripts/release.mjs mac",
     "release:win": "node scripts/release.mjs win",
     "release:linux": "node scripts/release.mjs linux",
-    "start": "npm run build:electron && electron .",
+    "start": "npm run build && electron .",
     "dev": "concurrently -k -n backend,frontend,electron -c blue,green,magenta \"npm run dev:backend\" \"npm run dev:frontend\" \"wait-on http://127.0.0.1:5173 http://127.0.0.1:8765/api/health && npm run build:electron && electron .\""
   },
   "build": {
@@ -86,5 +86,8 @@
   "allowScripts": {
     "electron@35.7.5": true,
     "electron-winstaller@5.4.0": true
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

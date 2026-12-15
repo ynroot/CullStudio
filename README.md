@@ -96,7 +96,17 @@ The report includes a confusion matrix, per-class precision/recall, top-label ex
 
 ## Tests
 
-Run the backend tests with the project's Python environment:
+Install the development dependencies (runtime dependencies plus `pytest`/`httpx`), then run the backend tests with the project's Python environment:
+
+```sh
+# macOS/Linux
+backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt
+```
+
+```powershell
+# Windows
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
+```
 
 ```sh
 # macOS/Linux
