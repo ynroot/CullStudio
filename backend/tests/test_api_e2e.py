@@ -221,6 +221,14 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
         shared_photo = next(photo for photo in moved_shared_photo if photo["id"] == by_name["01_landscape_sharp.jpg"]["id"])
         assert shared_photo["file_path"] == str(moved_file)
 
+        shared_disk_delete = client.request(
+            "DELETE",
+            f"/api/albums/{selected_album_id}/photos",
+            json={"photo_ids": [selected_photo_id], "delete_files": True},
+        )
+        assert shared_disk_delete.status_code == 409
+        assert moved_file.exists()
+
         cross_album_remove = client.request(
             "DELETE",
             f"/api/albums/{album_id}/photos",
@@ -244,3 +252,13 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
             photo["file_path"] == str(moved_file)
             for photo in client.get(f"/api/albums/{album_id}/photos").json()
         )
+
+        black_photo_id = by_name["03_accidental_black.jpg"]["id"]
+        disk_remove = client.request(
+            "DELETE",
+            f"/api/albums/{album_id}/photos",
+            json={"photo_ids": [black_photo_id], "delete_files": True},
+        )
+        assert disk_remove.status_code == 200
+        assert disk_remove.json()["deleted_files"] == 1
+        assert not (shoot_dir / "03_accidental_black.jpg").exists()

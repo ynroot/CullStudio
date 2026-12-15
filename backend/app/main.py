@@ -310,10 +310,21 @@ def remove_album_photos(
             detail="Não é possível remover fotografias enquanto o álbum está a ser analisado.",
         )
     try:
-        removed_count = database.remove_album_photos(album_id, req.photo_ids)
+        removed_count, deleted_files, warnings = database.remove_album_photos(
+            album_id,
+            req.photo_ids,
+            delete_files=req.delete_files,
+        )
+    except database.SharedPhotoFileError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"ok": True, "removed_count": removed_count}
+    return {
+        "ok": True,
+        "removed_count": removed_count,
+        "deleted_files": deleted_files,
+        "warnings": warnings,
+    }
 
 
 @app.patch(

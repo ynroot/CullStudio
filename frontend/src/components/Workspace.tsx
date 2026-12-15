@@ -60,8 +60,10 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   const [showExport, setShowExport] = useState(false);
   const [showRemoveFilteredConfirm, setShowRemoveFilteredConfirm] = useState(false);
   const [removingFiltered, setRemovingFiltered] = useState(false);
+  const [deleteFilesFromDisk, setDeleteFilesFromDisk] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [operationMessage, setOperationMessage] = useState<string | null>(null);
+  const [operationWarning, setOperationWarning] = useState<string | null>(null);
 
   const refreshTimer = useRef<number | null>(null);
 
@@ -332,27 +334,45 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     }
   };
 
-  const handleRemoveFilteredPhotos = async () => {
+  const handleRemoveFilteredPhotos = async (deleteFiles: boolean) => {
     if (!hasActiveFilters || filteredPhotos.length === 0) return;
     const photoIds = filteredPhotos.map((photo) => photo.id);
     const removedIds = new Set(photoIds);
     setRemovingFiltered(true);
     setOperationError(null);
     setOperationMessage(null);
+    setOperationWarning(null);
     try {
-      const result = await api.removeAlbumPhotos(albumId, photoIds);
+      const result = await api.removeAlbumPhotos(albumId, photoIds, deleteFiles);
       setShowRemoveFilteredConfirm(false);
+      setDeleteFilesFromDisk(false);
       setCompareIds((current) => current.filter((id) => !removedIds.has(id)));
       setCompareSelectionIds((current) => current.filter((id) => !removedIds.has(id)));
       setOperationMessage(
-        t("{count} fotografias removidas do álbum. Os ficheiros originais permanecem no disco.", {
-          count: result.removed_count,
-        })
+        deleteFiles
+          ? t("{count} fotografias removidas; {files} ficheiros originais eliminados.", {
+              count: result.removed_count,
+              files: result.deleted_files,
+            })
+          : t("{count} fotografias removidas do álbum. Os ficheiros originais permanecem no disco.", {
+              count: result.removed_count,
+            })
       );
+      if (result.warnings.length > 0) {
+        setOperationWarning(
+          t("Alguns ficheiros não foram eliminados; verifica estes caminhos: {paths}", {
+            paths: result.warnings.join(", "),
+          })
+        );
+      }
       await loadData();
     } catch (error) {
       setOperationError(
-        error instanceof Error ? error.message : t("Não foi possível remover as fotografias do álbum.")
+        t(
+          error instanceof Error
+            ? error.message
+            : "Não foi possível remover as fotografias do álbum."
+        )
       );
     } finally {
       setRemovingFiltered(false);
@@ -386,7 +406,11 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         onReanalyze={handleReanalyze}
         canRemoveFiltered={hasActiveFilters}
         filteredPhotoCount={filteredPhotos.length}
-        onRemoveFiltered={() => setShowRemoveFilteredConfirm(true)}
+        onRemoveFiltered={() => {
+          setDeleteFilesFromDisk(false);
+          setOperationError(null);
+          setShowRemoveFilteredConfirm(true);
+        }}
       />
 
       {operationMessage && (
@@ -408,6 +432,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         >
           <span>{t("Erro: {message}", { message: operationError })}</span>
           <button onClick={() => setOperationError(null)} className="text-rose-100 hover:text-white">
+            {t("Fechar")}
+          </button>
+        </div>
+      )}
+
+      {operationWarning && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-950/60 px-4 py-2 text-xs text-amber-200"
+        >
+          <span>{operationWarning}</span>
+          <button onClick={() => setOperationWarning(null)} className="text-amber-100 hover:text-white">
             {t("Fechar")}
           </button>
         </div>
@@ -534,11 +570,38 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
               {t("Remover fotografias do álbum?")}
             </h2>
             <p className="mt-3 text-sm leading-6 text-zinc-300">
-              {t(
-                "Serão removidas {count} fotografias do álbum do CullStudio. Os ficheiros originais permanecem no disco; só são removidas as entradas do álbum, incluindo classificações e análise.",
-                { count: filteredPhotos.length }
-              )}
+              {deleteFilesFromDisk
+                ? t(
+                    "Serão removidas {count} fotografias do álbum e eliminados permanentemente os ficheiros originais, incluindo RAW emparelhados. Esta ação não pode ser desfeita.",
+                    { count: filteredPhotos.length }
+                  )
+                : t(
+                    "Serão removidas {count} fotografias do álbum do CullStudio. Os ficheiros originais permanecem no disco; só são removidas as entradas do álbum, incluindo classificações e análise.",
+                    { count: filteredPhotos.length }
+                  )}
             </p>
+            {operationError && (
+              <p role="alert" className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                {operationError}
+              </p>
+            )}
+            <label className="mt-4 flex cursor-pointer items-start gap-2 text-sm text-zinc-200">
+              <input
+                type="checkbox"
+                checked={deleteFilesFromDisk}
+                disabled={removingFiltered}
+                onChange={(event) => setDeleteFilesFromDisk(event.target.checked)}
+                className="mt-0.5 rounded border-zinc-700 bg-zinc-900 text-rose-500 focus:ring-rose-500"
+              />
+              <span>{t("Eliminar também os ficheiros originais do disco")}</span>
+            </label>
+            {deleteFilesFromDisk && (
+              <p className="mt-2 text-xs leading-5 text-rose-300">
+                {t(
+                  "Os ficheiros usados por outros álbuns não podem ser eliminados. Remove primeiro essas entradas ou desmarca esta opção."
+                )}
+              </p>
+            )}
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
@@ -550,11 +613,17 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
               </button>
               <button
                 type="button"
-                onClick={handleRemoveFilteredPhotos}
+                onClick={() => handleRemoveFilteredPhotos(deleteFilesFromDisk)}
                 disabled={removingFiltered || filteredPhotos.length === 0}
                 className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
               >
-                {removingFiltered ? t("A remover...") : t("Remover do álbum")}
+                {removingFiltered
+                  ? t("A remover...")
+                  : t(
+                      deleteFilesFromDisk
+                        ? "Eliminar do disco e remover do álbum"
+                        : "Remover do álbum"
+                    )}
               </button>
             </div>
           </div>

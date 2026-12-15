@@ -100,11 +100,23 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "Remover do álbum": "Remove from album",
     "{count} fotografias removidas do álbum. Os ficheiros originais permanecem no disco.":
       "{count} photos removed from the album. Original files remain on disk.",
+    "Serão removidas {count} fotografias do álbum e eliminados permanentemente os ficheiros originais, incluindo RAW emparelhados. Esta ação não pode ser desfeita.":
+      "{count} photos will be removed from the album and their original files, including paired RAW files, will be permanently deleted. This cannot be undone.",
+    "Eliminar também os ficheiros originais do disco": "Also permanently delete original files from disk",
+    "Os ficheiros usados por outros álbuns não podem ser eliminados. Remove primeiro essas entradas ou desmarca esta opção.":
+      "Files referenced by other albums cannot be deleted. Remove those entries first or uncheck this option.",
+    "Eliminar do disco e remover do álbum": "Delete from disk and remove from album",
+    "{count} fotografias removidas; {files} ficheiros originais eliminados.":
+      "{count} photos removed; {files} original files deleted.",
+    "Alguns ficheiros não foram eliminados; verifica estes caminhos: {paths}":
+      "Some files could not be deleted; check these paths: {paths}",
     "Não foi possível remover as fotografias do álbum.": "Could not remove the photos from the album.",
     "Não é possível remover fotografias enquanto o álbum está a ser analisado.":
       "Photos cannot be removed while the album is being analyzed.",
     "Uma ou mais fotografias não pertencem a este álbum.":
       "One or more photos do not belong to this album.",
+    "Alguns ficheiros também são usados por outras fotografias do catálogo.":
+      "Some files are also used by other photos in the catalog.",
     "Seleciona pelo menos uma fotografia para remover.": "Select at least one photo to remove.",
     "Não foi possível cancelar a análise.": "Could not cancel the analysis.",
     "Não foi possível apagar o álbum.": "Could not delete the album.",
@@ -440,11 +452,23 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "Remover do álbum": "Retirer de l’album",
     "{count} fotografias removidas do álbum. Os ficheiros originais permanecem no disco.":
       "{count} photos retirées de l’album. Les fichiers originaux restent sur le disque.",
+    "Serão removidas {count} fotografias do álbum e eliminados permanentemente os ficheiros originais, incluindo RAW emparelhados. Esta ação não pode ser desfeita.":
+      "{count} photos seront retirées de l’album et leurs fichiers originaux, y compris les RAW associés, seront définitivement supprimés. Cette action est irréversible.",
+    "Eliminar também os ficheiros originais do disco": "Supprimer aussi définitivement les fichiers originaux du disque",
+    "Os ficheiros usados por outros álbuns não podem ser eliminados. Remove primeiro essas entradas ou desmarca esta opção.":
+      "Les fichiers utilisés par d’autres albums ne peuvent pas être supprimés. Retirez d’abord ces entrées ou décochez cette option.",
+    "Eliminar do disco e remover do álbum": "Supprimer du disque et retirer de l’album",
+    "{count} fotografias removidas; {files} ficheiros originais eliminados.":
+      "{count} photos retirées ; {files} fichiers originaux supprimés.",
+    "Alguns ficheiros não foram eliminados; verifica estes caminhos: {paths}":
+      "Certains fichiers n’ont pas pu être supprimés ; vérifiez ces chemins : {paths}",
     "Não foi possível remover as fotografias do álbum.": "Impossible de retirer les photos de l’album.",
     "Não é possível remover fotografias enquanto o álbum está a ser analisado.":
       "Impossible de retirer des photos pendant l’analyse de l’album.",
     "Uma ou mais fotografias não pertencem a este álbum.":
       "Une ou plusieurs photos n’appartiennent pas à cet album.",
+    "Alguns ficheiros também são usados por outras fotografias do catálogo.":
+      "Certains fichiers sont également utilisés par d’autres photos du catalogue.",
     "Seleciona pelo menos uma fotografia para remover.": "Sélectionnez au moins une photo à retirer.",
     "Não foi possível cancelar a análise.": "Impossible d’annuler l’analyse.",
     "Não foi possível apagar o álbum.": "Impossible de supprimer l’album.",

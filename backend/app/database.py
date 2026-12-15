@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,6 +14,10 @@ import numpy as np
 from . import config
 from .ai.learning import suggest_corrections
 from .models_schema import AlbumSummary, CullingSettings, FaceOut, PhotoOut
+
+
+class SharedPhotoFileError(ValueError):
+    pass
 
 
 def get_db_path() -> Path:
@@ -708,44 +714,121 @@ def batch_update_photos(
 def remove_album_photos(
     album_id: int,
     photo_ids: Iterable[int],
+    delete_files: bool = False,
     db_path: Optional[Path] = None,
-) -> int:
+) -> Tuple[int, int, List[str]]:
     ids = list(dict.fromkeys(photo_ids))
     if not ids:
         raise ValueError("Seleciona pelo menos uma fotografia para remover.")
 
-    with get_conn(db_path) as conn:
-        existing_ids: set[int] = set()
-        for offset in range(0, len(ids), 900):
-            batch = ids[offset : offset + 900]
-            placeholders = ",".join("?" for _ in batch)
-            rows = conn.execute(
-                f"SELECT id FROM photos WHERE album_id = ? AND id IN ({placeholders})",
-                [album_id, *batch],
-            ).fetchall()
-            existing_ids.update(int(row["id"]) for row in rows)
+    staged_files: List[Tuple[Path, Path]] = []
+    try:
+        with get_conn(db_path) as conn:
+            photo_rows = []
+            existing_ids: set[int] = set()
+            for offset in range(0, len(ids), 900):
+                batch = ids[offset : offset + 900]
+                placeholders = ",".join("?" for _ in batch)
+                rows = conn.execute(
+                    f"""
+                    SELECT id, file_path, paired_raw_path
+                    FROM photos
+                    WHERE album_id = ? AND id IN ({placeholders})
+                    """,
+                    [album_id, *batch],
+                ).fetchall()
+                photo_rows.extend(rows)
+                existing_ids.update(int(row["id"]) for row in rows)
 
-        if existing_ids != set(ids):
-            raise ValueError("Uma ou mais fotografias não pertencem a este álbum.")
+            if existing_ids != set(ids):
+                raise ValueError("Uma ou mais fotografias não pertencem a este álbum.")
 
-        conn.executemany(
-            "DELETE FROM photos WHERE album_id = ? AND id = ?",
-            ((album_id, photo_id) for photo_id in ids),
-        )
-        counts = conn.execute(
-            """
-            SELECT COUNT(*) AS total_photos,
-                   COALESCE(SUM(analyzed), 0) AS analyzed_photos
-            FROM photos
-            WHERE album_id = ?
-            """,
-            (album_id,),
-        ).fetchone()
-        conn.execute(
-            "UPDATE albums SET total_photos = ?, analyzed_photos = ? WHERE id = ?",
-            (counts["total_photos"], counts["analyzed_photos"], album_id),
-        )
-    return len(ids)
+            if delete_files:
+                source_paths = {
+                    path
+                    for row in photo_rows
+                    for path in (row["file_path"], row["paired_raw_path"])
+                    if path
+                }
+                source_path_list = sorted(source_paths)
+                for offset in range(0, len(source_path_list), 400):
+                    batch = source_path_list[offset : offset + 400]
+                    placeholders = ",".join("?" for _ in batch)
+                    references = conn.execute(
+                        f"""
+                        SELECT id FROM photos
+                        WHERE file_path IN ({placeholders})
+                           OR paired_raw_path IN ({placeholders})
+                        """,
+                        [*batch, *batch],
+                    ).fetchall()
+                    if any(int(row["id"]) not in existing_ids for row in references):
+                        raise SharedPhotoFileError(
+                            "Alguns ficheiros também são usados por outras fotografias do catálogo."
+                        )
+
+                for source in sorted(source_paths):
+                    original = Path(source).expanduser()
+                    if not original.exists() and not original.is_symlink():
+                        continue
+                    if original.exists() and not original.is_file():
+                        raise ValueError(f"O caminho de origem não é um ficheiro: {original}")
+                    # Stage on the same filesystem so a database failure can restore originals.
+                    staged = original.with_name(f".cullstudio-delete-{uuid.uuid4().hex}")
+                    while staged.exists() or staged.is_symlink():
+                        staged = original.with_name(f".cullstudio-delete-{uuid.uuid4().hex}")
+                    os.replace(original, staged)
+                    staged_files.append((original, staged))
+
+            conn.executemany(
+                "DELETE FROM photos WHERE album_id = ? AND id = ?",
+                ((album_id, photo_id) for photo_id in ids),
+            )
+            counts = conn.execute(
+                """
+                SELECT COUNT(*) AS total_photos,
+                       COALESCE(SUM(analyzed), 0) AS analyzed_photos
+                FROM photos
+                WHERE album_id = ?
+                """,
+                (album_id,),
+            ).fetchone()
+            conn.execute(
+                "UPDATE albums SET total_photos = ?, analyzed_photos = ? WHERE id = ?",
+                (counts["total_photos"], counts["analyzed_photos"], album_id),
+            )
+    except Exception as exc:
+        restore_errors = []
+        for original, staged in reversed(staged_files):
+            try:
+                if staged.exists() or staged.is_symlink():
+                    os.replace(staged, original)
+            except OSError as restore_exc:
+                restore_errors.append(f"{staged} -> {original}: {restore_exc}")
+        if restore_errors:
+            raise RuntimeError(
+                f"Falha ao remover fotografias ({exc}) e ao restaurar ficheiros: "
+                f"{'; '.join(restore_errors)}"
+            ) from exc
+        raise
+
+    warnings: List[str] = []
+    deleted_files = 0
+    for original, staged in staged_files:
+        try:
+            staged.unlink()
+            deleted_files += 1
+        except FileNotFoundError:
+            deleted_files += 1
+        except OSError:
+            try:
+                os.replace(staged, original)
+            except OSError:
+                warnings.append(str(staged))
+            else:
+                warnings.append(str(original))
+
+    return len(ids), deleted_files, warnings
 
 
 def update_photo_file_paths(
