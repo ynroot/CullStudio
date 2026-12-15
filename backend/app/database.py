@@ -72,6 +72,7 @@ def init_db(db_path: Optional[Path] = None) -> None:
 
                 analyzed INTEGER NOT NULL DEFAULT 0,
                 detected_category TEXT NOT NULL DEFAULT 'portrait',
+                detected_category_confidence REAL NOT NULL DEFAULT 0.0,
                 overall_score REAL NOT NULL DEFAULT 0.0,
                 global_sharpness REAL NOT NULL DEFAULT 0.0,
                 subject_sharpness REAL NOT NULL DEFAULT 0.0,
@@ -136,6 +137,10 @@ def init_db(db_path: Optional[Path] = None) -> None:
             conn.execute("ALTER TABLE photos ADD COLUMN has_person INTEGER NOT NULL DEFAULT 0")
         if "person_sharpness" not in existing_cols:
             conn.execute("ALTER TABLE photos ADD COLUMN person_sharpness REAL")
+        if "detected_category_confidence" not in existing_cols:
+            conn.execute(
+                "ALTER TABLE photos ADD COLUMN detected_category_confidence REAL NOT NULL DEFAULT 0.0"
+            )
 
 
 def _media_url(path_str: Optional[str]) -> Optional[str]:
@@ -314,6 +319,7 @@ def save_photo_analysis(
                 thumb_path = COALESCE(?, thumb_path),
                 preview_path = COALESCE(?, preview_path),
                 detected_category = ?,
+                detected_category_confidence = ?,
                 overall_score = ?,
                 global_sharpness = ?,
                 subject_sharpness = ?,
@@ -340,6 +346,7 @@ def save_photo_analysis(
                 metrics.get("thumb_path"),
                 metrics.get("preview_path"),
                 metrics.get("detected_category", "portrait"),
+                float(metrics.get("detected_category_confidence", 0.0)),
                 float(metrics.get("overall_score", 0.0)),
                 float(metrics.get("global_sharpness", 0.0)),
                 float(metrics.get("subject_sharpness", 0.0)),
@@ -521,6 +528,7 @@ def get_album_photos(
                 focal_length=r["focal_length"],
                 analyzed=bool(r["analyzed"]),
                 detected_category=r["detected_category"],
+                detected_category_confidence=r["detected_category_confidence"],
                 overall_score=r["overall_score"],
                 global_sharpness=r["global_sharpness"],
                 subject_sharpness=r["subject_sharpness"],

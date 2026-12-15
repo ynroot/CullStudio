@@ -110,6 +110,7 @@ class PhotoOut(BaseModel):
     # AI analysis metrics
     analyzed: bool = False
     detected_category: str = "portrait"
+    detected_category_confidence: float = 0.0
     overall_score: float = 0.0
     global_sharpness: float = 0.0
     subject_sharpness: float = 0.0

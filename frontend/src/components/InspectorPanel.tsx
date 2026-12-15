@@ -82,6 +82,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </p>
         <div className="flex items-center gap-2 mt-2 text-[10px] text-zinc-300/80 uppercase">
           <span className="rounded bg-black/30 px-1.5 py-0.5">{t(photo.detected_category)}</span>
+          {photo.detected_category_confidence > 0 && (
+            <span
+              className="rounded bg-black/30 px-1.5 py-0.5 normal-case"
+              title={t("Pontuação relativa do modelo; não é uma probabilidade calibrada.")}
+            >
+              {t("Confiança IA: {percent}%", {
+                percent: Math.round(photo.detected_category_confidence * 100),
+              })}
+            </span>
+          )}
           {photo.stack_size > 1 && (
             <span className="rounded bg-black/30 px-1.5 py-0.5">
               {t("Stack #{id} ({count} fotos)", { id: photo.stack_id ?? "", count: photo.stack_size })}

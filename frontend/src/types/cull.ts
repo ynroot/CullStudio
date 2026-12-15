@@ -74,6 +74,7 @@ export interface Photo {
 
   analyzed: boolean;
   detected_category: string;
+  detected_category_confidence: number;
   overall_score: number;
   global_sharpness: number;
   subject_sharpness: number;

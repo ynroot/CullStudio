@@ -53,11 +53,12 @@ def analyze_scene_and_embedding(
     bgr_img: np.ndarray,
     face_count: int,
     has_person: bool = False,
-) -> Tuple[str, np.ndarray, str, bool]:
-    """Returns (detected_category, embedding, dhash_hex, clip_accidental_flag)."""
+) -> Tuple[str, float, np.ndarray, str, bool]:
+    """Returns (category, confidence, embedding, dhash_hex, accidental_flag)."""
     dhash_hex = compute_dhash(bgr_img)
     clip_accidental = False
-    category = "landscape"
+    category = "portrait" if face_count > 0 or has_person else "landscape"
+    category_confidence = 0.0
 
     bundle = get_clip_bundle()
     if bundle is not None:
@@ -66,8 +67,17 @@ def analyze_scene_and_embedding(
             inp = preprocess(pil_img).unsqueeze(0).to(device)
             img_feat = model.encode_image(inp)
             img_feat = img_feat / img_feat.norm(dim=-1, keepdim=True)
-            sims = (img_feat @ text_features.T).squeeze(0).detach().cpu().numpy()
-            best_idx = int(np.argmax(sims))
+            similarities = (img_feat @ text_features.T).squeeze(0)
+            logit_scale = getattr(model, "logit_scale", None)
+            scale = (
+                float(torch.exp(logit_scale).clamp(max=100.0).item())
+                if logit_scale is not None
+                else 1.0
+            )
+            probabilities = torch.softmax(similarities * scale, dim=0)
+            best_idx = int(torch.argmax(similarities).item())
+            category_confidence = float(probabilities[best_idx].item())
+            sims = similarities.detach().cpu().numpy()
             category = labels[best_idx]
             if category == "accidental" and float(sims[best_idx]) > 0.27:
                 clip_accidental = True
@@ -75,17 +85,8 @@ def analyze_scene_and_embedding(
     else:
         emb = _fallback_visual_embedding(bgr_img)
 
-    # Reconcile with hard face/person detections
-    if face_count >= 3:
-        category = "wedding_event"
-    elif face_count in (1, 2) and category not in ("sports_action", "wedding_event"):
-        category = "portrait"
-    elif has_person and category not in ("sports_action", "wedding_event"):
-        category = "portrait"
-    elif face_count == 0 and not has_person and category == "portrait":
-        category = "landscape"
-
     if category == "accidental":
-        category = "landscape" if (face_count == 0 and not has_person) else "portrait"
+        category = "portrait" if face_count > 0 or has_person else "landscape"
+        category_confidence = 0.0
 
-    return category, emb, dhash_hex, clip_accidental
+    return category, category_confidence, emb, dhash_hex, clip_accidental

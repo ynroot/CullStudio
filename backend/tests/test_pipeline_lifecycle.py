@@ -35,6 +35,7 @@ def _save_analysis(photo: Dict[str, Any]) -> None:
         photo_id=int(photo["id"]),
         metrics={
             "detected_category": "landscape",
+            "detected_category_confidence": 0.73,
             "global_sharpness": 80.0,
             "subject_sharpness": 80.0,
             "exposure_score": 80.0,
@@ -72,6 +73,7 @@ def test_pipeline_reports_photo_failures_and_only_culls_successful_photos(
     assert "1 de 2" in (album.error_message or "")
     by_name = {photo.file_name: photo for photo in photos}
     assert by_name["photo-0.jpg"].analyzed
+    assert by_name["photo-0.jpg"].detected_category_confidence == 0.73
     assert not by_name["photo-1.jpg"].analyzed
     assert by_name["photo-1.jpg"].ai_status == "pending"
 

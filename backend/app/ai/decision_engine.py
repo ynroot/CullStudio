@@ -13,13 +13,10 @@ def _resolve_category(photo: Dict[str, Any], settings: CullingSettings) -> str:
         return settings.session_profile
     detected = str(photo.get("detected_category") or "")
     face_count = int(photo.get("face_count") or 0)
-    if face_count >= 3:
-        return "wedding_event"
-    if face_count in (1, 2):
-        return "portrait" if detected != "sports_action" else "sports_action"
     if detected in config.SCENE_CATEGORY_WEIGHTS:
         return detected
-    return "landscape"
+    has_person = bool(photo.get("has_person")) or face_count > 0
+    return "portrait" if has_person else "landscape"
 
 
 def _evaluate_faces(photo: Dict[str, Any], settings: CullingSettings) -> Tuple[bool, float, float, float]:

@@ -19,13 +19,55 @@ _clip_attempted = False
 _face_landmarker_path: Optional[Path] = None
 _face_attempted = False
 
-SCENE_PROMPTS: List[Tuple[str, str]] = [
-    ("portrait", "a close-up or medium portrait photograph of a person or couple"),
-    ("wedding_event", "a wedding, party, ceremony, or group of people at an event"),
-    ("landscape", "a wide landscape, nature scenery, mountain, ocean, city skyline, or architecture photograph without close-up people"),
-    ("sports_action", "an action, sports, wildlife, or fast moving subject photograph"),
-    ("product", "a still life, food, product, ring, detail, or indoor object photograph"),
-    ("accidental", "an accidental blurry photo of the floor, ground, pocket, or lens cap"),
+SCENE_PROMPTS: List[Tuple[str, List[str]]] = [
+    (
+        "portrait",
+        [
+            "a professional portrait photograph of one person",
+            "a close-up headshot focused on a person's face and expression",
+            "a posed portrait photograph of a couple",
+        ],
+    ),
+    (
+        "wedding_event",
+        [
+            "a photograph of a wedding ceremony with a bride and groom",
+            "a wedding reception with guests celebrating",
+            "a formal celebration or ceremony with people gathered together",
+        ],
+    ),
+    (
+        "landscape",
+        [
+            "a wide photograph of mountains, coast, forest, or natural scenery",
+            "a cityscape or architectural photograph showing buildings and streets",
+            "a scenic outdoor view with the environment as the main subject",
+        ],
+    ),
+    (
+        "sports_action",
+        [
+            "a sports photograph of an athlete competing in a game",
+            "an action photograph of a person running, jumping, or moving quickly",
+            "a wildlife photograph of an animal moving in its natural environment",
+        ],
+    ),
+    (
+        "product",
+        [
+            "a studio photograph of a product or object for sale",
+            "a still life photograph of food, flowers, or arranged objects",
+            "a close-up photograph of an object or small detail",
+        ],
+    ),
+    (
+        "accidental",
+        [
+            "an accidental photograph of a pocket, floor, or lens cap",
+            "a completely obstructed or unintentionally captured photograph",
+            "a severely blurred accidental camera shot",
+        ],
+    ),
 ]
 
 
@@ -82,12 +124,17 @@ def get_clip_bundle() -> Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], 
             )
             model.eval()
             tokenizer = open_clip.get_tokenizer(config.CLIP_MODEL_NAME)
-            labels = [lbl for lbl, _ in SCENE_PROMPTS]
-            texts = [prompt for _, prompt in SCENE_PROMPTS]
+            labels = [label for label, _ in SCENE_PROMPTS]
+            class_features = []
             with torch.no_grad():
-                tokens = tokenizer(texts).to(device)
-                text_features = model.encode_text(tokens)
-                text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+                for _label, prompts in SCENE_PROMPTS:
+                    tokens = tokenizer(prompts).to(device)
+                    prompt_features = model.encode_text(tokens)
+                    prompt_features = prompt_features / prompt_features.norm(dim=-1, keepdim=True)
+                    class_feature = prompt_features.mean(dim=0)
+                    class_feature = class_feature / class_feature.norm()
+                    class_features.append(class_feature)
+                text_features = torch.stack(class_features)
             _clip_bundle = (model, preprocess, tokenizer, text_features, labels, device)
             logger.info("Loaded OpenCLIP %s (%s) on %s", config.CLIP_MODEL_NAME, config.CLIP_PRETRAINED, device)
             return _clip_bundle

@@ -78,7 +78,7 @@ def _analyze_single_photo(album_id: int, photo: Dict[str, Any]) -> None:
     else:
         has_person, person_sharpness = analyze_person_focus(bgr_np)
 
-    category, embedding, dhash_hex, clip_accidental = analyze_scene_and_embedding(
+    category, category_confidence, embedding, dhash_hex, clip_accidental = analyze_scene_and_embedding(
         pil_img=pil_img,
         bgr_img=bgr_np,
         face_count=len(faces),
@@ -108,6 +108,7 @@ def _analyze_single_photo(album_id: int, photo: Dict[str, Any]) -> None:
         "thumb_path": thumb_path,
         "preview_path": preview_path,
         "detected_category": category,
+        "detected_category_confidence": category_confidence,
         "overall_score": person_sharpness if person_sharpness is not None else tech["subject_sharpness"],
         "global_sharpness": tech["global_sharpness"],
         "subject_sharpness": tech["subject_sharpness"],
