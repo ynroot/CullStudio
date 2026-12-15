@@ -271,6 +271,22 @@ def cancel_album(album_id: int) -> Dict[str, bool]:
     return {"ok": True}
 
 
+@app.post("/api/albums/{album_id}/reanalyze", response_model=AlbumSummary)
+def reanalyze_album(album_id: int) -> AlbumSummary:
+    album = database.get_album(album_id)
+    if not album:
+        raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    if pipeline.is_album_pipeline_active(album_id):
+        raise HTTPException(status_code=409, detail="A análise deste álbum ainda está em curso.")
+    try:
+        pipeline.start_album_reanalysis_background(album_id, album.settings)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    updated = database.get_album(album_id)
+    assert updated is not None
+    return updated
+
+
 @app.get("/api/albums/{album_id}/photos", response_model=List[PhotoOut])
 def get_album_photos(album_id: int) -> List[PhotoOut]:
     album = database.get_album(album_id)

@@ -15,6 +15,7 @@ export type AIStatus =
   | "closed_eyes"
   | "bad_exposure"
   | "accidental";
+export type AISuggestion = Exclude<AIStatus, "pending">;
 export type UserFlag = "none" | "pick" | "reject";
 export type ColorLabel = "none" | "red" | "yellow" | "green" | "blue" | "purple";
 export type ViewMode = "grid" | "loupe" | "compare";
@@ -266,6 +267,13 @@ export const STATUS_META: Record<
     dot: "bg-zinc-400",
   },
 };
+
+export const isAISuggestion = (value: unknown): value is AISuggestion =>
+  typeof value === "string" &&
+  ["selected", "duplicate", "blurry", "closed_eyes", "bad_exposure", "accidental"].includes(value);
+
+export const getStatusLabel = (status: AIStatus, analyzed: boolean): string =>
+  status === "pending" && analyzed ? "A rever" : STATUS_META[status].label;
 
 export const COLOR_DOT_CLASS: Record<ColorLabel, string> = {
   none: "bg-transparent border border-zinc-600",

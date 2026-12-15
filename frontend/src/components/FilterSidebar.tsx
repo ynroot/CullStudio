@@ -135,6 +135,12 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       dot: "bg-emerald-400",
     },
     {
+      id: "pending",
+      label: "A rever",
+      icon: <Focus className="w-3.5 h-3.5 text-zinc-300" />,
+      dot: "bg-zinc-400",
+    },
+    {
       id: "duplicate",
       label: "Duplicados",
       icon: <Layers className="w-3.5 h-3.5 text-amber-400" />,

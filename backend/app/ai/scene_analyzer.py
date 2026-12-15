@@ -1,13 +1,68 @@
 from __future__ import annotations
 
-from typing import Optional, Tuple
+import json
+import logging
+from functools import lru_cache
+from typing import List, Optional, Tuple
 
 import cv2
 import numpy as np
 import torch
 from PIL import Image
 
+from .. import config
 from .model_manager import get_clip_bundle
+
+logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def _scene_confidence_temperature() -> float:
+    if config.SCENE_CONFIDENCE_TEMPERATURE_OVERRIDE is not None:
+        return config.SCENE_CONFIDENCE_TEMPERATURE
+    if not config.SCENE_CALIBRATION_PATH.is_file():
+        return config.SCENE_CONFIDENCE_TEMPERATURE
+    try:
+        calibration = json.loads(config.SCENE_CALIBRATION_PATH.read_text(encoding="utf-8"))
+        temperature = float(calibration["temperature"])
+        if not np.isfinite(temperature) or not 0.05 <= temperature <= 20.0:
+            raise ValueError("temperature must be between 0.05 and 20")
+        return temperature
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        logger.warning("Ignoring invalid scene calibration file: %s", exc)
+        return config.SCENE_CONFIDENCE_TEMPERATURE
+
+
+def scene_classification_outputs(
+    pil_img: Image.Image,
+) -> Optional[Tuple[List[str], np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """Returns labels, uncalibrated logits, calibrated probabilities, image embedding, and cosine scores."""
+    bundle = get_clip_bundle()
+    if bundle is None:
+        return None
+
+    model, preprocess, _tok, text_features, labels, device = bundle
+    with torch.no_grad():
+        inp = preprocess(pil_img).unsqueeze(0).to(device)
+        img_feat = model.encode_image(inp)
+        img_feat = img_feat / img_feat.norm(dim=-1, keepdim=True)
+        similarities = (img_feat @ text_features.T).squeeze(0)
+        logit_scale = getattr(model, "logit_scale", None)
+        scale = (
+            float(torch.exp(logit_scale).clamp(max=100.0).item())
+            if logit_scale is not None
+            else 1.0
+        )
+        logits = similarities * scale
+        probabilities = torch.softmax(logits / _scene_confidence_temperature(), dim=0)
+
+    return (
+        labels,
+        logits.detach().cpu().numpy(),
+        probabilities.detach().cpu().numpy(),
+        img_feat.squeeze(0).detach().cpu().numpy().astype(np.float32),
+        similarities.detach().cpu().numpy(),
+    )
 
 
 def compute_dhash(bgr_img: np.ndarray, hash_size: int = 8) -> str:
@@ -60,28 +115,14 @@ def analyze_scene_and_embedding(
     category = "portrait" if face_count > 0 or has_person else "landscape"
     category_confidence = 0.0
 
-    bundle = get_clip_bundle()
-    if bundle is not None:
-        model, preprocess, _tok, text_features, labels, device = bundle
-        with torch.no_grad():
-            inp = preprocess(pil_img).unsqueeze(0).to(device)
-            img_feat = model.encode_image(inp)
-            img_feat = img_feat / img_feat.norm(dim=-1, keepdim=True)
-            similarities = (img_feat @ text_features.T).squeeze(0)
-            logit_scale = getattr(model, "logit_scale", None)
-            scale = (
-                float(torch.exp(logit_scale).clamp(max=100.0).item())
-                if logit_scale is not None
-                else 1.0
-            )
-            probabilities = torch.softmax(similarities * scale, dim=0)
-            best_idx = int(torch.argmax(similarities).item())
-            category_confidence = float(probabilities[best_idx].item())
-            sims = similarities.detach().cpu().numpy()
-            category = labels[best_idx]
-            if category == "accidental" and float(sims[best_idx]) > 0.27:
-                clip_accidental = True
-            emb = img_feat.squeeze(0).detach().cpu().numpy().astype(np.float32)
+    classification = scene_classification_outputs(pil_img)
+    if classification is not None:
+        labels, _logits, probabilities, emb, similarities = classification
+        best_idx = int(np.argmax(similarities))
+        category_confidence = float(probabilities[best_idx])
+        category = labels[best_idx]
+        if category == "accidental" and float(similarities[best_idx]) > 0.27:
+            clip_accidental = True
     else:
         emb = _fallback_visual_embedding(bgr_img)
 

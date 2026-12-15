@@ -203,9 +203,10 @@ def run_culling_decisions(
 
             if settings.culling_mode == "manual":
                 status = "pending"
+                suggestion = None
                 reason = f"Modo Manual · Score {item['score']:.0f}/100 ({item['category']})"
             elif pid in winner_ids:
-                status = "selected"
+                suggestion = "selected"
                 if stack_size > 1:
                     reason = (
                         f"Melhor do Stack #{stack_idx} ({stack_size} fotos) · "
@@ -214,16 +215,21 @@ def run_culling_decisions(
                 else:
                     reason = f"Selecionada · Score {item['score']:.0f}/100 ({item['category']})"
             elif item["fail_status"] is not None:
-                status = item["fail_status"]
+                suggestion = item["fail_status"]
                 reason = item["fail_reason"]
                 if stack_size > 1:
                     reason += f" · Stack #{stack_idx}"
             else:
-                status = "duplicate"
+                suggestion = "duplicate"
                 reason = (
                     f"Duplicado no Stack #{stack_idx} · "
                     f"Vencedora: {key_name} ({key_item['score']:.0f} vs {item['score']:.0f})"
                 )
+
+            if settings.culling_mode == "ai_assisted":
+                status = "pending"
+            elif settings.culling_mode != "manual":
+                status = suggestion or "pending"
 
             details = {
                 "category": item["category"],
@@ -238,6 +244,7 @@ def run_culling_decisions(
                 "composition_score": p.get("composition_score", 50.0),
                 "stack_winner_id": key_id,
                 "stack_winner_name": key_name,
+                "ai_suggestion": suggestion if settings.culling_mode == "ai_assisted" else None,
             }
 
             decisions.append(

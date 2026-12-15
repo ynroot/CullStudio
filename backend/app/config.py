@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 from typing import Dict, Any
@@ -37,6 +38,15 @@ FACE_LANDMARKER_PATH = MODELS_DIR / "face_landmarker.task"
 
 CLIP_MODEL_NAME = os.environ.get("CULLSTUDIO_CLIP_MODEL", "ViT-B-32")
 CLIP_PRETRAINED = os.environ.get("CULLSTUDIO_CLIP_PRETRAINED", "openai")
+SCENE_CALIBRATION_PATH = DATA_DIR / "scene_calibration.json"
+SCENE_CONFIDENCE_TEMPERATURE_OVERRIDE = os.environ.get(
+    "CULLSTUDIO_SCENE_CONFIDENCE_TEMPERATURE"
+)
+SCENE_CONFIDENCE_TEMPERATURE = float(
+    SCENE_CONFIDENCE_TEMPERATURE_OVERRIDE or "1.0"
+)
+if not math.isfinite(SCENE_CONFIDENCE_TEMPERATURE) or not 0.05 <= SCENE_CONFIDENCE_TEMPERATURE <= 20.0:
+    raise ValueError("CULLSTUDIO_SCENE_CONFIDENCE_TEMPERATURE must be between 0.05 and 20.")
 
 AGGRESSIVENESS_PRESETS: Dict[str, Dict[str, Any]] = {
     "conservative": {

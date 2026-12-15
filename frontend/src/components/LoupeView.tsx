@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Eye, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { resolveMediaUrl } from "../api/client";
-import { Photo, STATUS_META } from "../types/cull";
+import { getStatusLabel, Photo, STATUS_META } from "../types/cull";
 import { useI18n } from "../i18n";
 
 interface LoupeViewProps {
@@ -65,7 +65,7 @@ export const LoupeView: React.FC<LoupeViewProps> = ({
             className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-semibold border ${meta.bg} ${meta.color} ${meta.border}`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
-            {t(meta.label)}
+            {t(getStatusLabel(photo.ai_status, photo.analyzed))}
           </span>
           <span className="font-medium text-zinc-200">{photo.file_name}</span>
           <span className="text-zinc-500">

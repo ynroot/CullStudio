@@ -54,6 +54,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [operationError, setOperationError] = useState<string | null>(null);
 
   const refreshTimer = useRef<number | null>(null);
 
@@ -105,11 +106,14 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
             loadData();
           }, 1200);
         }
-      } else if (ev.type === "complete" || ev.type === "cull_updated" || ev.type === "error") {
+      } else if (ev.type === "error") {
+        setOperationError(ev.error || t("A reanálise falhou."));
+        loadData();
+      } else if (ev.type === "complete" || ev.type === "cull_updated") {
         loadData();
       }
     },
-    [loadData]
+    [loadData, t]
   );
 
   useAlbumSocket(albumId, handleSocketEvent);
@@ -269,6 +273,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     await loadData();
   };
 
+  const handleReanalyze = async () => {
+    if (!window.confirm(t("Reanalisar todas as fotografias e atualizar cenas e rostos?"))) return;
+    setOperationError(null);
+    try {
+      const updatedAlbum = await api.reanalyzeAlbum(albumId);
+      setAlbum(updatedAlbum);
+      await loadData();
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : t("A reanálise falhou."));
+    }
+  };
+
   if (!album) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[#0d0f14] text-sm text-zinc-400">
@@ -293,7 +309,20 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         onBack={onBack}
         onOpenSettings={() => setShowSettings(true)}
         onOpenExport={() => setShowExport(true)}
+        onReanalyze={handleReanalyze}
       />
+
+      {operationError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 border-b border-rose-500/30 bg-rose-950/60 px-4 py-2 text-xs text-rose-200"
+        >
+          <span>{t("Erro: {message}", { message: operationError })}</span>
+          <button onClick={() => setOperationError(null)} className="text-rose-100 hover:text-white">
+            {t("Fechar")}
+          </button>
+        </div>
+      )}
 
       <div className="flex-1 flex min-h-0">
         <FilterSidebar

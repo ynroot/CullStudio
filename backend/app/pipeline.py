@@ -421,6 +421,181 @@ def start_album_pipeline_background(
         t.start()
 
 
+def run_album_reanalysis_sync(
+    album_id: int,
+    settings: CullingSettings,
+    cancel_event: Optional[threading.Event] = None,
+) -> None:
+    try:
+        photos = database.get_album_photos(album_id)
+        photo_items = [
+            {"id": photo.id, "file_path": photo.file_path, "is_raw": photo.is_raw}
+            for photo in photos
+        ]
+        total = len(photo_items)
+        if total == 0:
+            database.update_album_status(
+                album_id, "ready", total_photos=0, analyzed_photos=0, error_message=""
+            )
+            _emit(album_id, {"type": "complete", "status": "ready", "total": 0, "album_id": album_id})
+            return
+
+        database.update_album_status(
+            album_id,
+            "analyzing",
+            total_photos=total,
+            analyzed_photos=0,
+            error_message="",
+        )
+        _emit(
+            album_id,
+            {
+                "type": "progress",
+                "status": "analyzing",
+                "analyzed": 0,
+                "processed": 0,
+                "failed": 0,
+                "total": total,
+                "album_id": album_id,
+            },
+        )
+
+        workers = min(4, max(2, (os.cpu_count() or 4) // 2))
+        processed = 0
+        analyzed = 0
+        failed = 0
+        lock = threading.Lock()
+
+        def _worker(photo_item: Dict[str, Any]) -> None:
+            nonlocal processed, analyzed, failed
+            if cancel_event and cancel_event.is_set():
+                return
+            try:
+                _analyze_single_photo(album_id, photo_item)
+            except Exception as exc:
+                logger.exception("Failed reanalyzing photo %s: %s", photo_item.get("file_path"), exc)
+                succeeded = False
+            else:
+                succeeded = True
+            finally:
+                with lock:
+                    processed += 1
+                    if succeeded:
+                        analyzed += 1
+                    else:
+                        failed += 1
+                    processed_count = processed
+                    analyzed_count = analyzed
+                    failed_count = failed
+                database.update_album_status(
+                    album_id,
+                    "analyzing",
+                    analyzed_photos=analyzed_count,
+                )
+                _emit(
+                    album_id,
+                    {
+                        "type": "progress",
+                        "status": "analyzing",
+                        "analyzed": analyzed_count,
+                        "processed": processed_count,
+                        "failed": failed_count,
+                        "total": total,
+                        "album_id": album_id,
+                    },
+                )
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_worker, item) for item in photo_items]
+            for future in concurrent.futures.as_completed(futures):
+                future.result()
+
+        if cancel_event and cancel_event.is_set():
+            database.update_album_status(
+                album_id,
+                "cancelled",
+                analyzed_photos=analyzed,
+                error_message="Reanálise cancelada pelo utilizador.",
+            )
+            _emit(
+                album_id,
+                {
+                    "type": "complete",
+                    "status": "cancelled",
+                    "analyzed": analyzed,
+                    "processed": processed,
+                    "total": total,
+                    "album_id": album_id,
+                },
+            )
+            return
+
+        recompute_album_cull(album_id, settings, analyzed_only=True)
+        if failed:
+            error_message = f"Falha na reanálise de {failed} de {total} fotografias."
+            database.update_album_status(
+                album_id,
+                "error",
+                analyzed_photos=analyzed,
+                error_message=error_message,
+            )
+            _emit(
+                album_id,
+                {
+                    "type": "error",
+                    "status": "error",
+                    "error": error_message,
+                    "analyzed": analyzed,
+                    "failed": failed,
+                    "total": total,
+                    "album_id": album_id,
+                },
+            )
+            return
+
+        database.update_album_status(
+            album_id,
+            "ready",
+            analyzed_photos=analyzed,
+            error_message="",
+        )
+        _emit(
+            album_id,
+            {
+                "type": "complete",
+                "status": "ready",
+                "analyzed": analyzed,
+                "total": total,
+                "album_id": album_id,
+            },
+        )
+    except Exception as exc:
+        logger.exception("Album reanalysis error for album %s: %s", album_id, exc)
+        database.update_album_status(album_id, "error", error_message=str(exc))
+        _emit(album_id, {"type": "error", "status": "error", "error": str(exc), "album_id": album_id})
+    finally:
+        with _jobs_lock:
+            job = _active_jobs.get(album_id)
+            if job and job.cancel_event is cancel_event:
+                _active_jobs.pop(album_id, None)
+
+
+def start_album_reanalysis_background(album_id: int, settings: CullingSettings) -> None:
+    cancel_event = threading.Event()
+    thread = threading.Thread(
+        target=run_album_reanalysis_sync,
+        args=(album_id, settings, cancel_event),
+        daemon=True,
+    )
+    with _jobs_lock:
+        existing = _active_jobs.get(album_id)
+        if existing and existing.thread.is_alive():
+            raise RuntimeError(f"Album {album_id} já tem uma análise em curso.")
+        _active_jobs.pop(album_id, None)
+        _active_jobs[album_id] = ActiveAlbumJob(cancel_event, thread)
+        thread.start()
+
+
 def is_album_pipeline_active(album_id: int) -> bool:
     with _jobs_lock:
         job = _active_jobs.get(album_id)

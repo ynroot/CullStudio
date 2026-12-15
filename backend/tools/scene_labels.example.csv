@@ -1,0 +1,6 @@
+image_path,true_label,has_person
+portraits/portrait-001.jpg,portrait,true
+weddings/wedding-001.jpg,wedding_event,true
+landscapes/landscape-001.jpg,landscape,false
+sports/sports-001.jpg,sports_action,true
+products/product-001.jpg,product,false

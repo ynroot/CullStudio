@@ -14,6 +14,8 @@ import { resolveMediaUrl } from "../api/client";
 import {
   COLOR_DOT_CLASS,
   ColorLabel,
+  getStatusLabel,
+  isAISuggestion,
   Photo,
   STATUS_META,
   UserFlag,
@@ -64,6 +66,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   }
 
   const meta = STATUS_META[photo.ai_status] || STATUS_META.pending;
+  const suggestion = isAISuggestion(photo.decision_details.ai_suggestion)
+    ? STATUS_META[photo.decision_details.ai_suggestion]
+    : null;
 
   return (
     <aside className="w-80 shrink-0 border-l border-zinc-800/90 bg-[#11141c] overflow-y-auto p-4 space-y-5">
@@ -71,7 +76,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       <div className={`rounded-xl border p-3.5 ${meta.bg} ${meta.border}`}>
         <div className="flex items-center justify-between gap-2">
           <span className={`text-xs font-bold uppercase tracking-wide ${meta.color}`}>
-            {t(meta.label)}
+            {t(getStatusLabel(photo.ai_status, photo.analyzed))}
           </span>
           <span className="rounded-md bg-black/40 px-2 py-0.5 text-xs font-mono font-bold text-white">
             {t("Score")} {Math.round(photo.overall_score)}
@@ -80,6 +85,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         <p className="text-xs text-zinc-200 mt-2 leading-relaxed">
           {t(photo.decision_reason || "A aguardar análise...")}
         </p>
+        {suggestion && (
+          <div className={`inline-flex mt-2 rounded-md border px-2 py-1 text-[10px] font-semibold ${suggestion.bg} ${suggestion.color} ${suggestion.border}`}>
+            {t("Sugestão IA: {status}", { status: t(suggestion.label) })}
+          </div>
+        )}
         <div className="flex items-center gap-2 mt-2 text-[10px] text-zinc-300/80 uppercase">
           <span className="rounded bg-black/30 px-1.5 py-0.5">{t(photo.detected_category)}</span>
           {photo.detected_category_confidence > 0 && (

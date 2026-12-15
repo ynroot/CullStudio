@@ -153,6 +153,21 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
         )
         assert patch_res.status_code == 200
 
+        reanalyze_res = client.post(f"/api/albums/{album_id}/reanalyze")
+        assert reanalyze_res.status_code == 200
+        reanalyzed_album = None
+        for _ in range(60):
+            reanalyzed_album = client.get(f"/api/albums/{album_id}").json()
+            if reanalyzed_album["status"] in ("ready", "error"):
+                break
+            time.sleep(0.25)
+        assert reanalyzed_album is not None
+        assert reanalyzed_album["status"] == "ready", reanalyzed_album.get("error_message")
+        refreshed_photos = client.get(f"/api/albums/{album_id}/photos").json()
+        refreshed_sharp_photo = next(photo for photo in refreshed_photos if photo["id"] == sharp_id)
+        assert refreshed_sharp_photo["rating"] == 5
+        assert refreshed_sharp_photo["user_flag"] == "pick"
+
         recull_res = client.post(
             f"/api/albums/{album_id}/recull",
             json={"culling_mode": "automated", "session_profile": "landscape", "aggressiveness": "aggressive"},

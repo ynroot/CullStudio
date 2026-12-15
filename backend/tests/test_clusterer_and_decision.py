@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import numpy as np
 
 from app.ai.clusterer import cluster_duplicates
@@ -253,3 +255,47 @@ def test_person_focus_ranks_burst_when_both_photos_pass_threshold():
 
     assert decisions[41]["ai_status"] == "selected"
     assert decisions[40]["ai_status"] == "duplicate"
+
+
+def test_ai_assisted_keeps_decisions_pending_and_exposes_recommendations():
+    emb = _unit_vec(46)
+    photos = [
+        {
+            "id": 50,
+            "file_name": "BURST_BEST.jpg",
+            "captured_ts": 600.0,
+            "detected_category": "landscape",
+            "face_count": 0,
+            "global_sharpness": 90.0,
+            "subject_sharpness": 90.0,
+            "exposure_score": 90.0,
+            "composition_score": 85.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "dddddddddddddddd",
+            "faces": [],
+        },
+        {
+            "id": 51,
+            "file_name": "BURST_OTHER.jpg",
+            "captured_ts": 601.0,
+            "detected_category": "landscape",
+            "face_count": 0,
+            "global_sharpness": 65.0,
+            "subject_sharpness": 65.0,
+            "exposure_score": 75.0,
+            "composition_score": 70.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "dddddddddddddddd",
+            "faces": [],
+        },
+    ]
+
+    settings = CullingSettings(culling_mode="ai_assisted", session_profile="landscape")
+    decisions = {d["photo_id"]: d for d in run_culling_decisions(photos, settings)}
+
+    assert decisions[50]["ai_status"] == "pending"
+    assert decisions[51]["ai_status"] == "pending"
+    assert json.loads(decisions[50]["decision_details_json"])["ai_suggestion"] == "selected"
+    assert json.loads(decisions[51]["decision_details_json"])["ai_suggestion"] == "duplicate"

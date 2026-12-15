@@ -10,7 +10,14 @@ import {
   X,
 } from "lucide-react";
 import { resolveMediaUrl } from "../api/client";
-import { COLOR_DOT_CLASS, Photo, STATUS_META, UserFlag } from "../types/cull";
+import {
+  COLOR_DOT_CLASS,
+  getStatusLabel,
+  isAISuggestion,
+  Photo,
+  STATUS_META,
+  UserFlag,
+} from "../types/cull";
 import { useI18n } from "../i18n";
 
 interface GridViewProps {
@@ -88,6 +95,9 @@ export const GridView: React.FC<GridViewProps> = ({
         {displayPhotos.map((photo) => {
           const isSelected = photo.id === selectedId;
           const meta = STATUS_META[photo.ai_status] || STATUS_META.pending;
+          const suggestion = isAISuggestion(photo.decision_details.ai_suggestion)
+            ? STATUS_META[photo.decision_details.ai_suggestion]
+            : null;
           const thumbSrc = resolveMediaUrl(photo.thumb_url || photo.preview_url, apiBase);
           const isStacked = Boolean(photo.stack_id && photo.stack_size > 1);
           const isExpanded = Boolean(photo.stack_id && expandedStacks.has(photo.stack_id));
@@ -128,8 +138,16 @@ export const GridView: React.FC<GridViewProps> = ({
                     className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-md border ${meta.bg} ${meta.color} ${meta.border}`}
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
-                    {t(meta.label)}
+                    {t(getStatusLabel(photo.ai_status, photo.analyzed))}
                   </span>
+                  {suggestion && (
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-md border ${suggestion.bg} ${suggestion.color} ${suggestion.border}`}
+                      title={t("Sugestão IA: {status}", { status: t(suggestion.label) })}
+                    >
+                      {t("IA: {status}", { status: t(suggestion.label) })}
+                    </span>
+                  )}
                   {photo.is_stack_key && isStacked && (
                     <span
                       className="rounded-md bg-emerald-500/90 text-zinc-950 px-1.5 py-0.5 text-[10px] font-bold inline-flex items-center gap-0.5"

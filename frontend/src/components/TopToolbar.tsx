@@ -8,6 +8,7 @@ import {
   Layers,
   Loader2,
   Maximize2,
+  RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
 import { AlbumSummary, ViewMode } from "../types/cull";
@@ -24,6 +25,7 @@ interface TopToolbarProps {
   onBack: () => void;
   onOpenSettings: () => void;
   onOpenExport: () => void;
+  onReanalyze: () => void;
 }
 
 export const TopToolbar: React.FC<TopToolbarProps> = ({
@@ -37,6 +39,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onBack,
   onOpenSettings,
   onOpenExport,
+  onReanalyze,
 }) => {
   const { t } = useI18n();
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -174,6 +177,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             </div>
           )}
         </div>
+
+        <button
+          onClick={onReanalyze}
+          disabled={isWorking || album.total_photos === 0}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-medium text-zinc-100 transition"
+          title={t("Reanalisar todas as fotografias do álbum")}
+        >
+          <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
+          {t("Reanalisar")}
+        </button>
 
         <button
           onClick={onOpenSettings}

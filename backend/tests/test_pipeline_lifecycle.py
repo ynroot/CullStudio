@@ -140,3 +140,67 @@ def test_cancel_waits_for_active_workers_and_skips_queued_photos(tmp_path: Path,
     assert album.total_photos == 3
     assert album.analyzed_photos == 2
     assert sum(photo.analyzed for photo in photos) == 2
+
+
+def test_reanalysis_refreshes_metrics_without_overwriting_user_choices(
+    tmp_path: Path, monkeypatch
+):
+    album_id, items = _setup_album(tmp_path, monkeypatch)
+    photo_ids = database.insert_photos_bulk(album_id, items)
+    for photo_id in photo_ids:
+        database.save_photo_analysis(
+            photo_id,
+            {
+                "detected_category": "landscape",
+                "detected_category_confidence": 0.62,
+                "global_sharpness": 65.0,
+                "subject_sharpness": 65.0,
+                "exposure_score": 70.0,
+                "composition_score": 70.0,
+            },
+            faces=[],
+            embedding=None,
+        )
+    database.batch_update_photos(
+        album_id,
+        [photo_ids[0]],
+        rating=5,
+        color_label="green",
+        user_flag="pick",
+    )
+    database.update_album_status(album_id, "ready", total_photos=2, analyzed_photos=2)
+
+    def refresh_analysis(_album_id: int, photo: Dict[str, Any]) -> None:
+        database.save_photo_analysis(
+            int(photo["id"]),
+            {
+                "detected_category": "wedding_event",
+                "detected_category_confidence": 0.91,
+                "global_sharpness": 88.0,
+                "subject_sharpness": 86.0,
+                "exposure_score": 90.0,
+                "composition_score": 84.0,
+            },
+            faces=[],
+            embedding=None,
+        )
+
+    monkeypatch.setattr(pipeline, "_analyze_single_photo", refresh_analysis)
+    pipeline.run_album_reanalysis_sync(
+        album_id,
+        CullingSettings(culling_mode="ai_assisted"),
+        threading.Event(),
+    )
+
+    album = database.get_album(album_id)
+    photos = database.get_album_photos(album_id)
+    assert album is not None
+    assert album.status == "ready"
+    assert album.analyzed_photos == 2
+    refreshed = next(photo for photo in photos if photo.id == photo_ids[0])
+    assert refreshed.detected_category == "wedding_event"
+    assert refreshed.detected_category_confidence == 0.91
+    assert refreshed.rating == 5
+    assert refreshed.color_label == "green"
+    assert refreshed.user_flag == "pick"
+    assert refreshed.ai_status == "pending"
