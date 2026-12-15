@@ -7,6 +7,9 @@ CullingMode = Literal["automated", "ai_assisted", "manual"]
 SessionProfile = Literal[
     "auto", "portrait", "wedding_event", "landscape", "sports_action", "product"
 ]
+SceneCategory = Literal[
+    "portrait", "wedding_event", "landscape", "sports_action", "product"
+]
 Aggressiveness = Literal["conservative", "balanced", "aggressive"]
 AIStatus = Literal[
     "pending", "selected", "duplicate", "blurry", "closed_eyes", "bad_exposure", "accidental"
@@ -111,6 +114,12 @@ class PhotoOut(BaseModel):
     analyzed: bool = False
     detected_category: str = "portrait"
     detected_category_confidence: float = 0.0
+    category_correction: Optional[SceneCategory] = None
+    person_correction: Optional[bool] = None
+    learned_category: Optional[SceneCategory] = None
+    learned_category_similarity: Optional[float] = None
+    learned_person: Optional[bool] = None
+    learned_person_similarity: Optional[float] = None
     overall_score: float = 0.0
     global_sharpness: float = 0.0
     subject_sharpness: float = 0.0
@@ -164,6 +173,11 @@ class BatchUpdatePhotosRequest(BaseModel):
     color_label: Optional[ColorLabel] = None
     user_flag: Optional[UserFlag] = None
     ai_status: Optional[AIStatus] = None
+
+
+class PhotoCorrectionRequest(BaseModel):
+    category_correction: Optional[SceneCategory] = None
+    person_correction: Optional[bool] = None
 
 
 class ExportRequest(BaseModel):

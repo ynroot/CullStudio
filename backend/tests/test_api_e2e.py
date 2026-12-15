@@ -147,6 +147,15 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
 
         # Test batch update + instant re-cull + XMP export
         sharp_id = by_name["01_landscape_sharp.jpg"]["id"]
+        correction_res = client.patch(
+            f"/api/albums/{album_id}/photos/{sharp_id}/corrections",
+            json={"category_correction": "product", "person_correction": False},
+        )
+        assert correction_res.status_code == 200
+        assert correction_res.json()["category_correction"] == "product"
+        assert correction_res.json()["person_correction"] is False
+        assert correction_res.json()["has_person"] is False
+
         patch_res = client.patch(
             f"/api/albums/{album_id}/photos/batch",
             json={"photo_ids": [sharp_id], "rating": 5, "user_flag": "pick"},
@@ -167,6 +176,8 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
         refreshed_sharp_photo = next(photo for photo in refreshed_photos if photo["id"] == sharp_id)
         assert refreshed_sharp_photo["rating"] == 5
         assert refreshed_sharp_photo["user_flag"] == "pick"
+        assert refreshed_sharp_photo["category_correction"] == "product"
+        assert refreshed_sharp_photo["person_correction"] is False
 
         recull_res = client.post(
             f"/api/albums/{album_id}/recull",

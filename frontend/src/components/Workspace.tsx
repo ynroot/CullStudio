@@ -8,6 +8,7 @@ import {
   CullingSettings,
   FilterState,
   Photo,
+  SceneCategory,
   UserFlag,
   ViewMode,
 } from "../types/cull";
@@ -132,7 +133,10 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
       if (filters.flagFilter !== "all" && p.user_flag !== filters.flagFilter) return false;
       if (filters.minRating > 0 && p.rating < filters.minRating) return false;
       if (filters.colorFilter !== "all" && p.color_label !== filters.colorFilter) return false;
-      if (filters.categoryFilter !== "all" && p.detected_category !== filters.categoryFilter) {
+      if (
+        filters.categoryFilter !== "all" &&
+        (p.category_correction ?? p.detected_category) !== filters.categoryFilter
+      ) {
         return false;
       }
       if (filters.lensFilter !== "all" && p.lens_model !== filters.lensFilter) return false;
@@ -285,6 +289,19 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     }
   };
 
+  const handlePhotoCorrection = async (
+    photoId: number,
+    patch: { category_correction?: SceneCategory | null; person_correction?: boolean | null }
+  ) => {
+    setOperationError(null);
+    try {
+      await api.correctPhotoAnalysis(albumId, photoId, patch);
+      await loadData();
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : t("Não foi possível guardar a correção."));
+    }
+  };
+
   if (!album) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[#0d0f14] text-sm text-zinc-400">
@@ -397,9 +414,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         <InspectorPanel
           photo={activePhoto}
           apiBase={apiBase}
+          correctionsDisabled={album.status === "scanning" || album.status === "analyzing"}
           onSetRating={(r) => activePhoto && updatePhotoPatch(activePhoto.id, { rating: r })}
           onSetColor={(c) => activePhoto && updatePhotoPatch(activePhoto.id, { color_label: c })}
           onSetFlag={(f) => activePhoto && updatePhotoPatch(activePhoto.id, { user_flag: f })}
+          onCorrectCategory={(category) =>
+            activePhoto &&
+            handlePhotoCorrection(activePhoto.id, { category_correction: category })
+          }
+          onCorrectPerson={(personPresent) =>
+            activePhoto &&
+            handlePhotoCorrection(activePhoto.id, { person_correction: personPresent })
+          }
         />
       </div>
 

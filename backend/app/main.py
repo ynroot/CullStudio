@@ -25,6 +25,7 @@ from .models_schema import (
     ExportRequest,
     InspectFolderRequest,
     InspectFolderResponse,
+    PhotoCorrectionRequest,
     PhotoOut,
 )
 from .raw_loader import (
@@ -293,6 +294,42 @@ def get_album_photos(album_id: int) -> List[PhotoOut]:
     if not album:
         raise HTTPException(status_code=404, detail="Álbum não encontrado")
     return database.get_album_photos(album_id)
+
+
+@app.patch(
+    "/api/albums/{album_id}/photos/{photo_id}/corrections",
+    response_model=PhotoOut,
+)
+def correct_photo_analysis(
+    album_id: int,
+    photo_id: int,
+    req: PhotoCorrectionRequest,
+) -> PhotoOut:
+    album = database.get_album(album_id)
+    if not album:
+        raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    if pipeline.is_album_pipeline_active(album_id):
+        raise HTTPException(status_code=409, detail="A análise deste álbum ainda está em curso.")
+    if not req.model_fields_set:
+        raise HTTPException(status_code=400, detail="Indica pelo menos uma correção.")
+    try:
+        updated = database.update_photo_corrections(
+            album_id,
+            photo_id,
+            category_correction=req.category_correction,
+            update_category="category_correction" in req.model_fields_set,
+            person_correction=req.person_correction,
+            update_person="person_correction" in req.model_fields_set,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail="Fotografia não encontrada neste álbum")
+    pipeline.recompute_album_cull(album_id, album.settings)
+    corrected_photos = database.get_album_photos(album_id, photo_id=photo_id)
+    if not corrected_photos:
+        raise HTTPException(status_code=404, detail="Fotografia não encontrada neste álbum")
+    return corrected_photos[0]
 
 
 @app.post("/api/albums/{album_id}/recull", response_model=AlbumSummary)

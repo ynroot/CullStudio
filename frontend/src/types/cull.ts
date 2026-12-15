@@ -6,6 +6,7 @@ export type SessionProfile =
   | "landscape"
   | "sports_action"
   | "product";
+export type SceneCategory = Exclude<SessionProfile, "auto">;
 export type Aggressiveness = "conservative" | "balanced" | "aggressive";
 export type AIStatus =
   | "pending"
@@ -76,6 +77,12 @@ export interface Photo {
   analyzed: boolean;
   detected_category: string;
   detected_category_confidence: number;
+  category_correction: SceneCategory | null;
+  person_correction: boolean | null;
+  learned_category: SceneCategory | null;
+  learned_category_similarity: number | null;
+  learned_person: boolean | null;
+  learned_person_similarity: number | null;
   overall_score: number;
   global_sharpness: number;
   subject_sharpness: number;
@@ -182,6 +189,17 @@ export const DEFAULT_SETTINGS: CullingSettings = {
   exposure_reject_threshold: 25.0,
   group_raw_jpeg_pairs: true,
 };
+
+export const SCENE_CATEGORIES: SceneCategory[] = [
+  "portrait",
+  "wedding_event",
+  "landscape",
+  "sports_action",
+  "product",
+];
+
+export const isSceneCategory = (value: string): value is SceneCategory =>
+  SCENE_CATEGORIES.some((category) => category === value);
 
 export const AGGRESSIVENESS_PRESETS: Record<Aggressiveness, Partial<CullingSettings>> = {
   conservative: {

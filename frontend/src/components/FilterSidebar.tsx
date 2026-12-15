@@ -69,9 +69,10 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       if (["blurry", "closed_eyes", "bad_exposure", "accidental"].includes(p.ai_status)) {
         map.rejected_any += 1;
       }
-      if (p.detected_category) {
-        categories.add(p.detected_category);
-        categoryCounts.set(p.detected_category, (categoryCounts.get(p.detected_category) ?? 0) + 1);
+      const category = p.category_correction ?? p.detected_category;
+      if (category) {
+        categories.add(category);
+        categoryCounts.set(category, (categoryCounts.get(category) ?? 0) + 1);
       }
       if (p.lens_model) lenses.add(p.lens_model);
     }

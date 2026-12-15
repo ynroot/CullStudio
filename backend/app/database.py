@@ -10,6 +10,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 
 from . import config
+from .ai.learning import suggest_corrections
 from .models_schema import AlbumSummary, CullingSettings, FaceOut, PhotoOut
 
 
@@ -73,6 +74,8 @@ def init_db(db_path: Optional[Path] = None) -> None:
                 analyzed INTEGER NOT NULL DEFAULT 0,
                 detected_category TEXT NOT NULL DEFAULT 'portrait',
                 detected_category_confidence REAL NOT NULL DEFAULT 0.0,
+                category_correction TEXT,
+                person_correction INTEGER,
                 overall_score REAL NOT NULL DEFAULT 0.0,
                 global_sharpness REAL NOT NULL DEFAULT 0.0,
                 subject_sharpness REAL NOT NULL DEFAULT 0.0,
@@ -141,6 +144,10 @@ def init_db(db_path: Optional[Path] = None) -> None:
             conn.execute(
                 "ALTER TABLE photos ADD COLUMN detected_category_confidence REAL NOT NULL DEFAULT 0.0"
             )
+        if "category_correction" not in existing_cols:
+            conn.execute("ALTER TABLE photos ADD COLUMN category_correction TEXT")
+        if "person_correction" not in existing_cols:
+            conn.execute("ALTER TABLE photos ADD COLUMN person_correction INTEGER")
 
 
 def _media_url(path_str: Optional[str]) -> Optional[str]:
@@ -434,6 +441,11 @@ def get_album_features_for_culling(
             else None
         )
         d["faces"] = faces_by_photo.get(d["id"], [])
+        if d["person_correction"] is not None:
+            d["has_person"] = bool(d["person_correction"])
+            if not d["has_person"]:
+                d["face_count"] = 0
+                d["faces"] = []
         result.append(d)
     return result
 
@@ -462,20 +474,39 @@ def save_culling_decisions(
 def get_album_photos(
     album_id: int,
     db_path: Optional[Path] = None,
+    photo_id: Optional[int] = None,
 ) -> List[PhotoOut]:
+    photo_filter = " AND id = ?" if photo_id is not None else ""
+    photo_params: List[Any] = [album_id]
+    if photo_id is not None:
+        photo_params.append(photo_id)
     with get_conn(db_path) as conn:
         rows = conn.execute(
-            "SELECT * FROM photos WHERE album_id = ? ORDER BY captured_ts ASC, file_name ASC, id ASC",
-            (album_id,),
+            "SELECT * FROM photos WHERE album_id = ?" + photo_filter
+            + " ORDER BY captured_ts ASC, file_name ASC, id ASC",
+            photo_params,
         ).fetchall()
+        face_filter = " AND p.id = ?" if photo_id is not None else ""
+        face_params: List[Any] = [album_id]
+        if photo_id is not None:
+            face_params.append(photo_id)
         face_rows = conn.execute(
             """
             SELECT f.* FROM faces f
             JOIN photos p ON p.id = f.photo_id
             WHERE p.album_id = ?
-            ORDER BY f.photo_id, f.face_index
-            """,
-            (album_id,),
+            """ + face_filter + " ORDER BY f.photo_id, f.face_index",
+            face_params,
+        ).fetchall()
+        learning_rows = conn.execute(
+            """
+            SELECT id, embedding_blob, category_correction, person_correction
+            FROM photos
+            WHERE embedding_blob IS NOT NULL
+              AND (category_correction IS NOT NULL OR person_correction IS NOT NULL)
+            ORDER BY id DESC
+            LIMIT 300
+            """
         ).fetchall()
 
     faces_by_photo: Dict[int, List[FaceOut]] = {}
@@ -499,12 +530,52 @@ def get_album_photos(
             )
         )
 
+    learning_examples = [
+        {
+            "id": row["id"],
+            "embedding": np.frombuffer(row["embedding_blob"], dtype=np.float32).copy(),
+            "category_correction": row["category_correction"],
+            "person_correction": (
+                bool(row["person_correction"])
+                if row["person_correction"] is not None
+                else None
+            ),
+        }
+        for row in learning_rows
+    ]
+
     out: List[PhotoOut] = []
     for r in rows:
         try:
             details = json.loads(r["decision_details_json"] or "{}")
         except Exception:
             details = {}
+        embedding_blob = r["embedding_blob"]
+        embedding = (
+            np.frombuffer(embedding_blob, dtype=np.float32).copy()
+            if embedding_blob is not None and len(embedding_blob) > 0
+            else None
+        )
+        corrections = suggest_corrections(embedding, learning_examples, int(r["id"]))
+        person_correction = (
+            bool(r["person_correction"])
+            if r["person_correction"] is not None
+            else None
+        )
+        has_person = (
+            person_correction
+            if person_correction is not None
+            else (
+                bool(r["has_person"])
+                if "has_person" in r.keys()
+                else bool(r["face_count"])
+            )
+        )
+        face_count = (
+            0
+            if person_correction is False
+            else r["face_count"]
+        )
         out.append(
             PhotoOut(
                 id=r["id"],
@@ -529,6 +600,9 @@ def get_album_photos(
                 analyzed=bool(r["analyzed"]),
                 detected_category=r["detected_category"],
                 detected_category_confidence=r["detected_category_confidence"],
+                category_correction=r["category_correction"],
+                person_correction=person_correction,
+                **corrections,
                 overall_score=r["overall_score"],
                 global_sharpness=r["global_sharpness"],
                 subject_sharpness=r["subject_sharpness"],
@@ -541,9 +615,9 @@ def get_album_photos(
                 clipped_highlights_pct=r["clipped_highlights_pct"],
                 crushed_shadows_pct=r["crushed_shadows_pct"],
                 has_closed_eyes=bool(r["has_closed_eyes"]),
-                has_person=bool(r["has_person"]) if "has_person" in r.keys() else bool(r["face_count"]),
+                has_person=has_person,
                 person_sharpness=r["person_sharpness"] if "person_sharpness" in r.keys() else None,
-                face_count=r["face_count"],
+                face_count=face_count,
                 faces=faces_by_photo.get(r["id"], []),
                 stack_id=r["stack_id"],
                 stack_size=r["stack_size"],
@@ -557,6 +631,34 @@ def get_album_photos(
             )
         )
     return out
+
+
+def update_photo_corrections(
+    album_id: int,
+    photo_id: int,
+    *,
+    category_correction: Optional[str] = None,
+    update_category: bool = False,
+    person_correction: Optional[bool] = None,
+    update_person: bool = False,
+    db_path: Optional[Path] = None,
+) -> bool:
+    if not update_category and not update_person:
+        raise ValueError("At least one correction must be supplied.")
+    updates: List[str] = []
+    params: List[Any] = []
+    if update_category:
+        updates.append("category_correction = ?")
+        params.append(category_correction)
+    if update_person:
+        updates.append("person_correction = ?")
+        params.append(int(person_correction) if person_correction is not None else None)
+    with get_conn(db_path) as conn:
+        cur = conn.execute(
+            f"UPDATE photos SET {', '.join(updates)} WHERE album_id = ? AND id = ?",
+            [*params, album_id, photo_id],
+        )
+        return cur.rowcount > 0
 
 
 def batch_update_photos(

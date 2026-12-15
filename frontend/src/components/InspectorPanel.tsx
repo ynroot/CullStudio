@@ -15,8 +15,11 @@ import {
   COLOR_DOT_CLASS,
   ColorLabel,
   getStatusLabel,
+  isSceneCategory,
   isAISuggestion,
   Photo,
+  SCENE_CATEGORIES,
+  SceneCategory,
   STATUS_META,
   UserFlag,
 } from "../types/cull";
@@ -25,9 +28,12 @@ import { useI18n } from "../i18n";
 interface InspectorPanelProps {
   photo: Photo | null;
   apiBase: string;
+  correctionsDisabled: boolean;
   onSetRating: (rating: number) => void;
   onSetColor: (color: ColorLabel) => void;
   onSetFlag: (flag: UserFlag) => void;
+  onCorrectCategory: (category: SceneCategory | null) => void;
+  onCorrectPerson: (personPresent: boolean | null) => void;
 }
 
 const ScoreBar: React.FC<{ label: string; value: number; accent?: string }> = ({
@@ -52,9 +58,12 @@ const ScoreBar: React.FC<{ label: string; value: number; accent?: string }> = ({
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   photo,
   apiBase,
+  correctionsDisabled,
   onSetRating,
   onSetColor,
   onSetFlag,
+  onCorrectCategory,
+  onCorrectPerson,
 }) => {
   const { t } = useI18n();
   if (!photo) {
@@ -69,6 +78,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const suggestion = isAISuggestion(photo.decision_details.ai_suggestion)
     ? STATUS_META[photo.decision_details.ai_suggestion]
     : null;
+  const learnedCategory = photo.learned_category;
+  const learnedPerson = photo.learned_person;
 
   return (
     <aside className="w-80 shrink-0 border-l border-zinc-800/90 bg-[#11141c] overflow-y-auto p-4 space-y-5">
@@ -91,8 +102,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </div>
         )}
         <div className="flex items-center gap-2 mt-2 text-[10px] text-zinc-300/80 uppercase">
-          <span className="rounded bg-black/30 px-1.5 py-0.5">{t(photo.detected_category)}</span>
-          {photo.detected_category_confidence > 0 && (
+          <span className="rounded bg-black/30 px-1.5 py-0.5">
+            {t(photo.category_correction ?? photo.detected_category)}
+          </span>
+          {photo.category_correction && (
+            <span className="rounded bg-black/30 px-1.5 py-0.5 normal-case">
+              {t("IA detetou: {category}", { category: t(photo.detected_category) })}
+            </span>
+          )}
+          {!photo.category_correction && photo.detected_category_confidence > 0 && (
             <span
               className="rounded bg-black/30 px-1.5 py-0.5 normal-case"
               title={t("Pontuação relativa do modelo; não é uma probabilidade calibrada.")}
@@ -109,6 +127,109 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           )}
         </div>
       </div>
+
+      <section className="rounded-xl border border-sky-500/25 bg-sky-950/20 p-3 space-y-3">
+        <div>
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-sky-200">
+            {t("Ensinar a IA")}
+          </span>
+          <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
+            {t("As correções ficam neste computador e ajudam a sugerir correções em fotos semelhantes.")}
+          </p>
+        </div>
+
+        <label className="block space-y-1">
+          <span className="text-[11px] text-zinc-300">{t("Categoria correta da foto")}</span>
+          <select
+            value={photo.category_correction ?? ""}
+            disabled={correctionsDisabled}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              onCorrectCategory(isSceneCategory(value) ? value : null);
+            }}
+            className="w-full rounded-lg border border-zinc-700 bg-[#0b0d12] px-2.5 py-2 text-xs text-zinc-100 disabled:opacity-50"
+          >
+            <option value="">
+              {t("Usar deteção IA: {category}", { category: t(photo.detected_category) })}
+            </option>
+            {SCENE_CATEGORIES.map((category) => (
+              <option key={category} value={category}>
+                {t(category)}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {learnedCategory && photo.learned_category_similarity !== null && (
+          <button
+            onClick={() => onCorrectCategory(learnedCategory)}
+            disabled={correctionsDisabled}
+            className="w-full rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-left text-[11px] text-sky-100 hover:bg-sky-500/20 disabled:opacity-50"
+          >
+            {t("Aprendido de fotos corrigidas: {category} · similaridade {percent}%", {
+              category: t(learnedCategory),
+              percent: Math.round(photo.learned_category_similarity * 100),
+            })}
+            <span className="block mt-1 font-semibold">{t("Aplicar sugestão")}</span>
+          </button>
+        )}
+
+        <div className="space-y-1.5">
+          <span className="block text-[11px] text-zinc-300">{t("Há pessoas ou rostos nesta foto?")}</span>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => onCorrectPerson(false)}
+              disabled={correctionsDisabled}
+              className={`rounded-lg border px-2 py-1.5 text-[10px] transition disabled:opacity-50 ${
+                photo.person_correction === false
+                  ? "border-rose-400 bg-rose-500/20 text-rose-100"
+                  : "border-zinc-700 bg-[#0b0d12] text-zinc-300 hover:border-rose-500/50"
+              }`}
+            >
+              {t("Não há")}
+            </button>
+            <button
+              onClick={() => onCorrectPerson(true)}
+              disabled={correctionsDisabled}
+              className={`rounded-lg border px-2 py-1.5 text-[10px] transition disabled:opacity-50 ${
+                photo.person_correction === true
+                  ? "border-emerald-400 bg-emerald-500/20 text-emerald-100"
+                  : "border-zinc-700 bg-[#0b0d12] text-zinc-300 hover:border-emerald-500/50"
+              }`}
+            >
+              {t("Sim, há")}
+            </button>
+          </div>
+          {photo.person_correction !== null && (
+            <button
+              onClick={() => onCorrectPerson(null)}
+              disabled={correctionsDisabled}
+              className="text-[10px] text-zinc-400 underline hover:text-white disabled:opacity-50"
+            >
+              {t("Voltar à deteção IA")}
+            </button>
+          )}
+        </div>
+
+        {learnedPerson !== null && photo.learned_person_similarity !== null && (
+          <button
+            onClick={() => onCorrectPerson(learnedPerson)}
+            disabled={correctionsDisabled}
+            className="w-full rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-left text-[11px] text-sky-100 hover:bg-sky-500/20 disabled:opacity-50"
+          >
+            {t("Fotos corrigidas semelhantes indicam: {presence} · similaridade {percent}%", {
+              presence: t(learnedPerson ? "Sim, há" : "Não há"),
+              percent: Math.round(photo.learned_person_similarity * 100),
+            })}
+            <span className="block mt-1 font-semibold">{t("Aplicar sugestão")}</span>
+          </button>
+        )}
+        {photo.person_correction === false && (
+          <p className="text-[10px] text-rose-200">
+            {t("As deteções de rosto nesta foto serão ignoradas na triagem.")}
+          </p>
+        )}
+      </section>
 
       {/* Face & Eye Loupe (Signature Aftershoot panel) */}
       <div>

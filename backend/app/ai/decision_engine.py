@@ -9,6 +9,9 @@ from .clusterer import cluster_duplicates
 
 
 def _resolve_category(photo: Dict[str, Any], settings: CullingSettings) -> str:
+    correction = str(photo.get("category_correction") or "")
+    if correction in config.SCENE_CATEGORY_WEIGHTS:
+        return correction
     if settings.session_profile != "auto":
         return settings.session_profile
     detected = str(photo.get("detected_category") or "")

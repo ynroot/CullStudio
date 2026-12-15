@@ -7,6 +7,7 @@ import {
   FolderBrowseResult,
   FolderInspection,
   Photo,
+  SceneCategory,
   UserFlag,
 } from "../types/cull";
 
@@ -91,6 +92,18 @@ export const api = {
   reanalyzeAlbum: (albumId: number) =>
     req<AlbumSummary>(`/api/albums/${albumId}/reanalyze`, { method: "POST" }),
   getPhotos: (albumId: number) => req<Photo[]>(`/api/albums/${albumId}/photos`),
+  correctPhotoAnalysis: (
+    albumId: number,
+    photoId: number,
+    payload: {
+      category_correction?: SceneCategory | null;
+      person_correction?: boolean | null;
+    }
+  ) =>
+    req<Photo>(`/api/albums/${albumId}/photos/${photoId}/corrections`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   recullAlbum: (albumId: number, settings: CullingSettings) =>
     req<AlbumSummary>(`/api/albums/${albumId}/recull`, {
       method: "POST",
