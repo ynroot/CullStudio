@@ -6,8 +6,10 @@ CullStudio is a desktop app for reviewing photo shoots and using AI-assisted pho
 
 - Import RAW and common image formats from a folder or selected files.
 - Review photos, compare similar shots, and organize keepers.
-- Browse detected scene categories and step through detected face crops to their photos.
+- Browse detected scene categories and step through detected face crops to their photos. Face identity grouping is not implemented yet.
 - Use technical and AI-assisted signals such as sharpness, faces, and scene category.
+- In AI-Assisted mode, CullStudio shows keeper/reject recommendations while leaving every final decision for the photographer.
+- Reanalyze existing albums to refresh scene, face, and photo-quality analysis without replacing ratings or manual flags.
 - Automatic scene detection compares multiple text descriptions per category; its displayed confidence is a relative model score, not a calibrated probability.
 - Export XMP sidecars or copy/move selected photos.
 - Keep the photo catalog and processing on the local computer.
@@ -61,6 +63,24 @@ npm start
 Use **Pré-carregar IA** in the app to download/load model files before importing a large shoot. Model files and the local database are stored under the current user's `.cullstudio` directory. The first model download requires an internet connection.
 
 Set `CULLSTUDIO_OFFLINE=1` to prevent model downloads; the app then uses its available fallbacks.
+
+### Evaluate and calibrate scene confidence
+
+Scene confidence can be calibrated against photos labeled by a person. Prepare two CSV files using the format in [`backend/tools/scene_labels.example.csv`](./backend/tools/scene_labels.example.csv). `image_path` may be absolute or relative to the CSV file; `true_label` must be `portrait`, `wedding_event`, `landscape`, `sports_action`, or `product`. `has_person` is optional and helps interpret images where CLIP predicts an accidental capture.
+
+Use one CSV to fit the temperature and a separate, representative holdout CSV to measure it:
+
+```sh
+cd backend
+.venv/bin/python -m tools.evaluate_scene_classifier /path/to/fit-labels.csv \
+  --validation-csv /path/to/holdout-labels.csv \
+  --output /path/to/scene-report.json \
+  --apply
+```
+
+On Windows PowerShell, run the same command with `.\.venv\Scripts\python.exe` instead of `.venv/bin/python`.
+
+The report includes a confusion matrix, per-class precision/recall, top-label expected calibration error, and before/after metrics. `--apply` stores the fitted temperature in the local `.cullstudio/scene_calibration.json`; omit it to evaluate without changing app behavior. This adjusts confidence only, not the predicted category. Results are only meaningful when the labeled images represent the albums and difficult/ambiguous cases you expect to process.
 
 ## Tests
 
