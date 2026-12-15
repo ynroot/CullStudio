@@ -58,8 +58,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   const [compareSelectionIds, setCompareSelectionIds] = useState<number[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
-  const [showRemoveFilteredConfirm, setShowRemoveFilteredConfirm] = useState(false);
-  const [removingFiltered, setRemovingFiltered] = useState(false);
+  const [removePhotoIds, setRemovePhotoIds] = useState<number[] | null>(null);
+  const [removingPhotos, setRemovingPhotos] = useState(false);
   const [sendFilesToTrash, setSendFilesToTrash] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [operationMessage, setOperationMessage] = useState<string | null>(null);
@@ -335,17 +335,16 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     }
   };
 
-  const handleRemoveFilteredPhotos = async (sendToTrash: boolean) => {
-    if (!hasActiveFilters || filteredPhotos.length === 0) return;
-    const photoIds = filteredPhotos.map((photo) => photo.id);
+  const handleRemovePhotos = async (photoIds: number[], sendToTrash: boolean) => {
+    if (photoIds.length === 0) return;
     const removedIds = new Set(photoIds);
-    setRemovingFiltered(true);
+    setRemovingPhotos(true);
     setOperationError(null);
     setOperationMessage(null);
     setOperationWarning(null);
     try {
       const result = await api.removeAlbumPhotos(albumId, photoIds, sendToTrash);
-      setShowRemoveFilteredConfirm(false);
+      setRemovePhotoIds(null);
       setSendFilesToTrash(false);
       setCompareIds((current) => current.filter((id) => !removedIds.has(id)));
       setCompareSelectionIds((current) => current.filter((id) => !removedIds.has(id)));
@@ -376,7 +375,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         )
       );
     } finally {
-      setRemovingFiltered(false);
+      setRemovingPhotos(false);
     }
   };
 
@@ -410,7 +409,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         onRemoveFiltered={() => {
           setSendFilesToTrash(false);
           setOperationError(null);
-          setShowRemoveFilteredConfirm(true);
+          setRemovePhotoIds(filteredPhotos.map((photo) => photo.id));
         }}
       />
 
@@ -493,6 +492,11 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
               onCompareSelected={compareSelectedPhotos}
               onClearCompareSelection={() => setCompareSelectionIds([])}
               onSetFlag={(pid, flag) => updatePhotoPatch(pid, { user_flag: flag })}
+              onRemoveSelected={() => {
+                setSendFilesToTrash(false);
+                setOperationError(null);
+                setRemovePhotoIds([...compareSelectionIds]);
+              }}
             />
           )}
 
@@ -563,26 +567,26 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         />
       )}
 
-      {showRemoveFilteredConfirm && (
+      {removePhotoIds !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
           <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby="remove-filtered-title"
+            aria-labelledby="remove-photos-title"
             className="w-full max-w-md rounded-2xl border border-zinc-700 bg-[#141720] p-6 shadow-2xl"
           >
-            <h2 id="remove-filtered-title" className="text-base font-semibold text-zinc-100">
+            <h2 id="remove-photos-title" className="text-base font-semibold text-zinc-100">
               {t("Remover fotografias do álbum?")}
             </h2>
             <p className="mt-3 text-sm leading-6 text-zinc-300">
               {sendFilesToTrash
                 ? t(
                     "Serão removidas {count} fotografias do álbum e os ficheiros originais enviados para a Lixeira do sistema, incluindo RAW emparelhados. Podes restaurá-los a partir da Lixeira.",
-                    { count: filteredPhotos.length }
+                    { count: removePhotoIds.length }
                   )
                 : t(
                     "Serão removidas {count} fotografias do álbum do CullStudio. Os ficheiros originais permanecem no disco; só são removidas as entradas do álbum, incluindo classificações e análise.",
-                    { count: filteredPhotos.length }
+                    { count: removePhotoIds.length }
                   )}
             </p>
             {operationError && (
@@ -594,7 +598,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
               <input
                 type="checkbox"
                 checked={sendFilesToTrash}
-                disabled={removingFiltered}
+                disabled={removingPhotos}
                 onChange={(event) => setSendFilesToTrash(event.target.checked)}
                 className="mt-0.5 rounded border-zinc-700 bg-zinc-900 text-rose-500 focus:ring-rose-500"
               />
@@ -610,19 +614,19 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setShowRemoveFilteredConfirm(false)}
-                disabled={removingFiltered}
+                onClick={() => setRemovePhotoIds(null)}
+                disabled={removingPhotos}
                 className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
               >
                 {t("Cancelar")}
               </button>
               <button
                 type="button"
-                onClick={() => handleRemoveFilteredPhotos(sendFilesToTrash)}
-                disabled={removingFiltered || filteredPhotos.length === 0}
+                onClick={() => handleRemovePhotos(removePhotoIds, sendFilesToTrash)}
+                disabled={removingPhotos || removePhotoIds.length === 0}
                 className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
               >
-                {removingFiltered
+                {removingPhotos
                   ? t("A remover...")
                   : t(
                       sendFilesToTrash

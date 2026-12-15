@@ -8,6 +8,7 @@ import {
   Layers,
   Square,
   Star,
+  Trash2,
   X,
 } from "lucide-react";
 import { resolveMediaUrl } from "../api/client";
@@ -39,6 +40,7 @@ interface GridViewProps {
   onToggleCompareSelection: (photoId: number) => void;
   onCompareSelected: () => void;
   onClearCompareSelection: () => void;
+  onRemoveSelected: () => void;
   onSetFlag: (photoId: number, flag: UserFlag) => void;
 }
 
@@ -59,6 +61,7 @@ export const GridView: React.FC<GridViewProps> = ({
   onToggleCompareSelection,
   onCompareSelected,
   onClearCompareSelection,
+  onRemoveSelected,
   onSetFlag,
 }) => {
   const { t } = useI18n();
@@ -125,6 +128,15 @@ export const GridView: React.FC<GridViewProps> = ({
               className="rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-white"
             >
               {t("Limpar seleção")}
+            </button>
+          )}
+          {compareSelectionIds.length > 0 && (
+            <button
+              onClick={onRemoveSelected}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/20"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {t("Remover selecionadas ({count})", { count: compareSelectionIds.length })}
             </button>
           )}
           <button
