@@ -298,8 +298,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
       <div className="flex-1 flex min-h-0">
         <FilterSidebar
           photos={photos}
+          visiblePhotos={filteredPhotos}
+          apiBase={apiBase}
+          selectedId={activePhoto?.id ?? null}
           filters={filters}
           onChange={setFilters}
+          onNavigateToPhoto={(photo) => {
+            setSelectedId(photo.id);
+            const stackId = photo.stack_id;
+            if (collapseStacks && stackId) {
+              setExpandedStacks((prev) => new Set(prev).add(stackId));
+            }
+          }}
           onReset={() => setFilters(DEFAULT_FILTERS)}
         />
 

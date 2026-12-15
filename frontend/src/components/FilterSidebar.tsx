@@ -1,6 +1,8 @@
 import React from "react";
 import {
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   EyeOff,
   Filter,
@@ -12,6 +14,7 @@ import {
   SunDim,
   Users,
 } from "lucide-react";
+import { resolveMediaUrl } from "../api/client";
 import {
   AIStatus,
   COLOR_DOT_CLASS,
@@ -24,18 +27,28 @@ import { useI18n } from "../i18n";
 
 interface FilterSidebarProps {
   photos: Photo[];
+  visiblePhotos: Photo[];
+  apiBase: string;
+  selectedId: number | null;
   filters: FilterState;
   onChange: (next: FilterState) => void;
+  onNavigateToPhoto: (photo: Photo) => void;
   onReset: () => void;
 }
 
 export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   photos,
+  visiblePhotos,
+  apiBase,
+  selectedId,
   filters,
   onChange,
+  onNavigateToPhoto,
   onReset,
 }) => {
   const { t } = useI18n();
+  const [faceCursor, setFaceCursor] = React.useState(0);
+  const faceNavigationPhotoId = React.useRef<number | null>(null);
   const counts = React.useMemo(() => {
     const map: Record<string, number> = {
       all: photos.length,
@@ -48,6 +61,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       rejected_any: 0,
     };
     const categories = new Set<string>();
+    const categoryCounts = new Map<string, number>();
     const lenses = new Set<string>();
 
     for (const p of photos) {
@@ -55,16 +69,52 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       if (["blurry", "closed_eyes", "bad_exposure", "accidental"].includes(p.ai_status)) {
         map.rejected_any += 1;
       }
-      if (p.detected_category) categories.add(p.detected_category);
+      if (p.detected_category) {
+        categories.add(p.detected_category);
+        categoryCounts.set(p.detected_category, (categoryCounts.get(p.detected_category) ?? 0) + 1);
+      }
       if (p.lens_model) lenses.add(p.lens_model);
     }
 
     return {
       map,
       categories: Array.from(categories).sort(),
+      categoryCounts,
       lenses: Array.from(lenses).sort(),
     };
   }, [photos]);
+  const detectedFaces = React.useMemo(
+    () =>
+      visiblePhotos.flatMap((photo) =>
+        photo.faces.map((face) => ({ photo, face }))
+      ),
+    [visiblePhotos]
+  );
+  const safeFaceCursor = Math.min(faceCursor, Math.max(detectedFaces.length - 1, 0));
+  const activeFace = detectedFaces[safeFaceCursor];
+
+  React.useEffect(() => {
+    if (faceCursor >= detectedFaces.length) {
+      setFaceCursor(Math.max(detectedFaces.length - 1, 0));
+    }
+  }, [detectedFaces.length, faceCursor]);
+
+  React.useEffect(() => {
+    if (faceNavigationPhotoId.current === selectedId) {
+      faceNavigationPhotoId.current = null;
+      return;
+    }
+    const index = detectedFaces.findIndex(({ photo }) => photo.id === selectedId);
+    if (index >= 0) setFaceCursor(index);
+  }, [detectedFaces, selectedId]);
+
+  const navigateFace = (index: number) => {
+    const entry = detectedFaces[index];
+    if (!entry) return;
+    setFaceCursor(index);
+    faceNavigationPhotoId.current = entry.photo.id;
+    onNavigateToPhoto(entry.photo);
+  };
 
   const statusItems: {
     id: FilterState["statusFilter"];
@@ -292,23 +342,105 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
           {counts.categories.length > 0 && (
             <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">
-                {t("Categoria Detetada")}
-              </label>
-              <select
-                value={filters.categoryFilter}
-                onChange={(e) => onChange({ ...filters, categoryFilter: e.target.value })}
-                className="w-full rounded-lg border border-zinc-800 bg-[#0b0d12] px-2.5 py-1.5 text-xs text-zinc-200"
-              >
-                <option value="all">{t("Todas as Categorias")}</option>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1.5">
+                {t("Cenas detetadas")}
+              </span>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...filters, categoryFilter: "all" })}
+                  className={`flex items-center justify-between rounded-lg px-2 py-1.5 text-[11px] border ${
+                    filters.categoryFilter === "all"
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                      : "border-zinc-800 text-zinc-400 hover:bg-zinc-800/60"
+                  }`}
+                >
+                  <span>{t("Todas as Categorias")}</span>
+                  <span className="font-mono">{photos.length}</span>
+                </button>
                 {counts.categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {t(cat)}
-                  </option>
+                  <button
+                    key={cat}
+                    type="button"
+                    title={t("Mostrar fotos desta cena")}
+                    onClick={() => onChange({ ...filters, categoryFilter: cat })}
+                    className={`flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-[11px] border ${
+                      filters.categoryFilter === cat
+                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                        : "border-zinc-800 text-zinc-400 hover:bg-zinc-800/60"
+                    }`}
+                  >
+                    <span className="truncate">{t(cat)}</span>
+                    <span className="font-mono">{counts.categoryCounts.get(cat) ?? 0}</span>
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
           )}
+
+          <div className="border-t border-zinc-800/80 pt-2">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                {t("Rostos detetados")} ({detectedFaces.length})
+              </span>
+              {detectedFaces.length > 1 && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={safeFaceCursor === 0}
+                    onClick={() => navigateFace(safeFaceCursor - 1)}
+                    aria-label={t("Rosto anterior")}
+                    className="rounded p-1 text-zinc-400 hover:bg-zinc-800 disabled:opacity-30"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="text-[10px] font-mono text-zinc-500">
+                    {safeFaceCursor + 1}/{detectedFaces.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeFaceCursor >= detectedFaces.length - 1}
+                    onClick={() => navigateFace(safeFaceCursor + 1)}
+                    aria-label={t("Rosto seguinte")}
+                    className="rounded p-1 text-zinc-400 hover:bg-zinc-800 disabled:opacity-30"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+            {activeFace ? (
+              <button
+                type="button"
+                onClick={() => onNavigateToPhoto(activeFace.photo)}
+                className="flex w-full items-center gap-2 rounded-lg border border-zinc-800 bg-[#0b0d12] p-2 text-left hover:border-sky-500/50"
+              >
+                {activeFace.face.crop_url ? (
+                  <img
+                    src={resolveMediaUrl(activeFace.face.crop_url, apiBase)}
+                    alt={t("Rosto {number}", { number: activeFace.face.face_index + 1 })}
+                    className="h-12 w-12 shrink-0 rounded-md object-cover"
+                  />
+                ) : (
+                  <Users className="h-8 w-8 shrink-0 text-sky-400" />
+                )}
+                <span className="min-w-0">
+                  <span className="block truncate text-[11px] text-zinc-200">
+                    {activeFace.photo.file_name}
+                  </span>
+                  <span className="block text-[10px] text-sky-300">
+                    {t("Rosto {number}", { number: activeFace.face.face_index + 1 })}
+                    {" · "}
+                    {t("Abrir fotografia")}
+                  </span>
+                </span>
+              </button>
+            ) : (
+              <p className="rounded-lg border border-zinc-800 bg-[#0b0d12] p-2 text-[11px] text-zinc-500">
+                {t("Sem rostos detetados nos resultados atuais.")}
+              </p>
+            )}
+          </div>
 
           {counts.lenses.length > 0 && (
             <div>
