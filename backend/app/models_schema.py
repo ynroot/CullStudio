@@ -177,7 +177,7 @@ class BatchUpdatePhotosRequest(BaseModel):
 
 class RemoveAlbumPhotosRequest(BaseModel):
     photo_ids: List[int] = Field(min_length=1)
-    delete_files: bool = False
+    send_to_trash: bool = False
 
 
 class PhotoCorrectionRequest(BaseModel):

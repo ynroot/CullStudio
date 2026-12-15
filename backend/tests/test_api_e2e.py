@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -40,6 +41,13 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(config, "CACHE_DIR", data_dir / "cache")
     monkeypatch.setattr(config, "DB_PATH", data_dir / "test.db")
     (data_dir / "cache").mkdir(parents=True, exist_ok=True)
+    trash_dir = tmp_path / "system-trash"
+
+    def fake_send2trash(path: str) -> None:
+        trash_dir.mkdir(exist_ok=True)
+        shutil.move(path, trash_dir / Path(path).name)
+
+    monkeypatch.setattr(database, "send2trash", fake_send2trash)
 
     shoot_dir = tmp_path / "shoot"
     _create_synthetic_shoot(shoot_dir)
@@ -224,7 +232,7 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
         shared_disk_delete = client.request(
             "DELETE",
             f"/api/albums/{selected_album_id}/photos",
-            json={"photo_ids": [selected_photo_id], "delete_files": True},
+            json={"photo_ids": [selected_photo_id], "send_to_trash": True},
         )
         assert shared_disk_delete.status_code == 409
         assert moved_file.exists()
@@ -257,8 +265,9 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
         disk_remove = client.request(
             "DELETE",
             f"/api/albums/{album_id}/photos",
-            json={"photo_ids": [black_photo_id], "delete_files": True},
+            json={"photo_ids": [black_photo_id], "send_to_trash": True},
         )
         assert disk_remove.status_code == 200
-        assert disk_remove.json()["deleted_files"] == 1
+        assert disk_remove.json()["trashed_files"] == 1
         assert not (shoot_dir / "03_accidental_black.jpg").exists()
+        assert (trash_dir / "03_accidental_black.jpg").exists()

@@ -60,7 +60,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   const [showExport, setShowExport] = useState(false);
   const [showRemoveFilteredConfirm, setShowRemoveFilteredConfirm] = useState(false);
   const [removingFiltered, setRemovingFiltered] = useState(false);
-  const [deleteFilesFromDisk, setDeleteFilesFromDisk] = useState(false);
+  const [sendFilesToTrash, setSendFilesToTrash] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [operationMessage, setOperationMessage] = useState<string | null>(null);
   const [operationWarning, setOperationWarning] = useState<string | null>(null);
@@ -335,7 +335,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     }
   };
 
-  const handleRemoveFilteredPhotos = async (deleteFiles: boolean) => {
+  const handleRemoveFilteredPhotos = async (sendToTrash: boolean) => {
     if (!hasActiveFilters || filteredPhotos.length === 0) return;
     const photoIds = filteredPhotos.map((photo) => photo.id);
     const removedIds = new Set(photoIds);
@@ -344,16 +344,16 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     setOperationMessage(null);
     setOperationWarning(null);
     try {
-      const result = await api.removeAlbumPhotos(albumId, photoIds, deleteFiles);
+      const result = await api.removeAlbumPhotos(albumId, photoIds, sendToTrash);
       setShowRemoveFilteredConfirm(false);
-      setDeleteFilesFromDisk(false);
+      setSendFilesToTrash(false);
       setCompareIds((current) => current.filter((id) => !removedIds.has(id)));
       setCompareSelectionIds((current) => current.filter((id) => !removedIds.has(id)));
       setOperationMessage(
-        deleteFiles
-          ? t("{count} fotografias removidas; {files} ficheiros originais eliminados.", {
+        sendToTrash
+          ? t("{count} fotografias removidas; {files} ficheiros originais enviados para a Lixeira.", {
               count: result.removed_count,
-              files: result.deleted_files,
+              files: result.trashed_files,
             })
           : t("{count} fotografias removidas do álbum. Os ficheiros originais permanecem no disco.", {
               count: result.removed_count,
@@ -361,7 +361,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
       );
       if (result.warnings.length > 0) {
         setOperationWarning(
-          t("Alguns ficheiros não foram eliminados; verifica estes caminhos: {paths}", {
+          t("Alguns ficheiros não foram enviados para a Lixeira; verifica estes caminhos: {paths}", {
             paths: result.warnings.join(", "),
           })
         );
@@ -408,7 +408,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         canRemoveFiltered={hasActiveFilters}
         filteredPhotoCount={filteredPhotos.length}
         onRemoveFiltered={() => {
-          setDeleteFilesFromDisk(false);
+          setSendFilesToTrash(false);
           setOperationError(null);
           setShowRemoveFilteredConfirm(true);
         }}
@@ -575,9 +575,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
               {t("Remover fotografias do álbum?")}
             </h2>
             <p className="mt-3 text-sm leading-6 text-zinc-300">
-              {deleteFilesFromDisk
+              {sendFilesToTrash
                 ? t(
-                    "Serão removidas {count} fotografias do álbum e eliminados permanentemente os ficheiros originais, incluindo RAW emparelhados. Esta ação não pode ser desfeita.",
+                    "Serão removidas {count} fotografias do álbum e os ficheiros originais enviados para a Lixeira do sistema, incluindo RAW emparelhados. Podes restaurá-los a partir da Lixeira.",
                     { count: filteredPhotos.length }
                   )
                 : t(
@@ -593,17 +593,17 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
             <label className="mt-4 flex cursor-pointer items-start gap-2 text-sm text-zinc-200">
               <input
                 type="checkbox"
-                checked={deleteFilesFromDisk}
+                checked={sendFilesToTrash}
                 disabled={removingFiltered}
-                onChange={(event) => setDeleteFilesFromDisk(event.target.checked)}
+                onChange={(event) => setSendFilesToTrash(event.target.checked)}
                 className="mt-0.5 rounded border-zinc-700 bg-zinc-900 text-rose-500 focus:ring-rose-500"
               />
-              <span>{t("Eliminar também os ficheiros originais do disco")}</span>
+              <span>{t("Enviar também os ficheiros originais para a Lixeira")}</span>
             </label>
-            {deleteFilesFromDisk && (
+            {sendFilesToTrash && (
               <p className="mt-2 text-xs leading-5 text-rose-300">
                 {t(
-                  "Os ficheiros usados por outros álbuns não podem ser eliminados. Remove primeiro essas entradas ou desmarca esta opção."
+                  "Os ficheiros também usados por outras fotografias do catálogo não podem ser enviados para a Lixeira. Remove primeiro essas entradas ou desmarca esta opção."
                 )}
               </p>
             )}
@@ -618,15 +618,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
               </button>
               <button
                 type="button"
-                onClick={() => handleRemoveFilteredPhotos(deleteFilesFromDisk)}
+                onClick={() => handleRemoveFilteredPhotos(sendFilesToTrash)}
                 disabled={removingFiltered || filteredPhotos.length === 0}
                 className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
               >
                 {removingFiltered
                   ? t("A remover...")
                   : t(
-                      deleteFilesFromDisk
-                        ? "Eliminar do disco e remover do álbum"
+                      sendFilesToTrash
+                        ? "Enviar para a Lixeira e remover do álbum"
                         : "Remover do álbum"
                     )}
               </button>

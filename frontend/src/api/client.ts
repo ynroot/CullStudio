@@ -123,12 +123,12 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
-  removeAlbumPhotos: (albumId: number, photoIds: number[], deleteFiles: boolean = false) =>
-    req<{ ok: boolean; removed_count: number; deleted_files: number; warnings: string[] }>(
+  removeAlbumPhotos: (albumId: number, photoIds: number[], sendToTrash: boolean = false) =>
+    req<{ ok: boolean; removed_count: number; trashed_files: number; warnings: string[] }>(
       `/api/albums/${albumId}/photos`,
       {
         method: "DELETE",
-        body: JSON.stringify({ photo_ids: photoIds, delete_files: deleteFiles }),
+        body: JSON.stringify({ photo_ids: photoIds, send_to_trash: sendToTrash }),
       }
     ),
   exportAlbum: (
