@@ -24,6 +24,8 @@ Corrections are example-based local learning, not fine-tuning of the bundled AI 
 
 The desktop app switches between `icon/darkMode.png` and `icon/clairMode.png` when the operating system appearance changes. The packaged installer icon uses the light variant as its static default; the running window and macOS Dock icon follow the current system appearance.
 
+When launched from source with `npm start` or `npm run dev`, macOS may label the Dock item `Electron` because it is running inside Electron's development app bundle. The packaged macOS app is named `CullStudio`.
+
 ## Requirements
 
 For running from source:

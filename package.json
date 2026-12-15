@@ -45,6 +45,10 @@
       }
     ],
     "mac": {
+      "extendInfo": {
+        "CFBundleName": "CullStudio",
+        "CFBundleDisplayName": "CullStudio"
+      },
       "icon": "build/icon.icns",
       "target": [
         "dmg",

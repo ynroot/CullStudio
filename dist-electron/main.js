@@ -43,6 +43,19 @@ const BACKEND_PORT = 8765;
 const BACKEND_URL = `http://${BACKEND_HOST}:${BACKEND_PORT}`;
 let mainWindow = null;
 let backendProcess = null;
+function updateAppIcon() {
+    const fileName = electron_1.nativeTheme.shouldUseDarkColors ? "darkMode.png" : "clairMode.png";
+    const iconRoot = electron_1.app.isPackaged
+        ? path.join(process.resourcesPath, "icon")
+        : path.resolve(__dirname, "..", "icon");
+    const iconPath = path.join(iconRoot, fileName);
+    if (mainWindow && process.platform !== "darwin") {
+        mainWindow.setIcon(iconPath);
+    }
+    if (process.platform === "darwin") {
+        electron_1.app.dock?.setIcon(iconPath);
+    }
+}
 function checkUrlReady(url) {
     return new Promise((resolve) => {
         const req = http.get(url, (res) => {
@@ -135,6 +148,7 @@ async function createWindow() {
             webSecurity: true,
         },
     });
+    updateAppIcon();
     const devUrl = "http://127.0.0.1:5173";
     if (await checkUrlReady(devUrl)) {
         await mainWindow.loadURL(devUrl);
@@ -261,6 +275,7 @@ electron_1.app.whenReady().then(createWindow).catch((error) => {
     electron_1.dialog.showErrorBox("CullStudio could not start", message);
     electron_1.app.quit();
 });
+electron_1.nativeTheme.on("updated", updateAppIcon);
 electron_1.app.on("window-all-closed", () => {
     if (process.platform !== "darwin")
         electron_1.app.quit();
