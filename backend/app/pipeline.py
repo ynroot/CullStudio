@@ -5,6 +5,7 @@ import concurrent.futures
 import logging
 import os
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -22,7 +23,16 @@ from .raw_loader import load_image_and_cache_derivatives, scan_folder, scan_sele
 logger = logging.getLogger(__name__)
 
 _ws_broadcast_fn: Optional[Callable[[int, Dict[str, Any]], None]] = None
-_active_jobs: Dict[int, threading.Event] = {}
+
+
+@dataclass
+class ActiveAlbumJob:
+    cancel_event: threading.Event
+    thread: threading.Thread
+
+
+_active_jobs: Dict[int, ActiveAlbumJob] = {}
+_jobs_lock = threading.Lock()
 
 
 def set_ws_broadcaster(fn: Callable[[int, Dict[str, Any]], None]) -> None:
@@ -127,9 +137,14 @@ def recompute_album_cull(
     album_id: int,
     settings: CullingSettings,
     db_path: Optional[Path] = None,
+    analyzed_only: bool = True,
 ) -> int:
     database.update_album_settings(album_id, settings, db_path=db_path)
-    features = database.get_album_features_for_culling(album_id, db_path=db_path)
+    features = database.get_album_features_for_culling(
+        album_id,
+        db_path=db_path,
+        analyzed_only=analyzed_only,
+    )
     decisions = run_culling_decisions(features, settings)
     database.save_culling_decisions(decisions, db_path=db_path)
     _emit(album_id, {"type": "cull_updated", "album_id": album_id})
@@ -145,6 +160,15 @@ def run_album_pipeline_sync(
     selected_files: Optional[List[str]] = None,
 ) -> None:
     try:
+        if cancel_event and cancel_event.is_set():
+            database.update_album_status(
+                album_id,
+                "cancelled",
+                error_message="Análise cancelada pelo utilizador.",
+            )
+            _emit(album_id, {"type": "complete", "status": "cancelled", "album_id": album_id})
+            return
+
         database.update_album_status(album_id, "scanning")
         _emit(album_id, {"type": "status", "status": "scanning", "album_id": album_id})
 
@@ -152,14 +176,29 @@ def run_album_pipeline_sync(
             scanned = scan_selected_files(
                 selected_files,
                 group_raw_jpeg_pairs=settings.group_raw_jpeg_pairs,
+                cancel_event=cancel_event,
             )
         else:
             scanned = scan_folder(
                 Path(folder_path),
                 include_subfolders=include_subfolders,
                 group_raw_jpeg_pairs=settings.group_raw_jpeg_pairs,
+                cancel_event=cancel_event,
             )
         total = len(scanned)
+        if cancel_event and cancel_event.is_set():
+            database.update_album_status(
+                album_id,
+                "cancelled",
+                total_photos=0,
+                analyzed_photos=0,
+                error_message="Análise cancelada pelo utilizador.",
+            )
+            _emit(
+                album_id,
+                {"type": "complete", "status": "cancelled", "album_id": album_id, "total": total},
+            )
+            return
         if total == 0:
             database.update_album_status(album_id, "ready", total_photos=0, analyzed_photos=0)
             _emit(album_id, {"type": "complete", "album_id": album_id, "total": 0})
@@ -168,6 +207,20 @@ def run_album_pipeline_sync(
         inserted_ids = database.insert_photos_bulk(album_id, scanned)
         for item, pid in zip(scanned, inserted_ids):
             item["id"] = pid
+
+        if cancel_event and cancel_event.is_set():
+            database.update_album_status(
+                album_id,
+                "cancelled",
+                total_photos=total,
+                analyzed_photos=0,
+                error_message="Análise cancelada pelo utilizador.",
+            )
+            _emit(
+                album_id,
+                {"type": "complete", "status": "cancelled", "album_id": album_id, "total": total},
+            )
+            return
 
         database.update_album_status(
             album_id, "analyzing", total_photos=total, analyzed_photos=0
@@ -178,28 +231,45 @@ def run_album_pipeline_sync(
         )
 
         workers = min(4, max(2, (os.cpu_count() or 4) // 2))
-        completed = 0
+        processed = 0
+        analyzed = 0
+        failed = 0
         lock = threading.Lock()
 
         def _worker(photo_item: Dict[str, Any]) -> None:
-            nonlocal completed
+            nonlocal processed, analyzed, failed
             if cancel_event and cancel_event.is_set():
                 return
             try:
                 _analyze_single_photo(album_id, photo_item)
             except Exception as exc:
                 logger.exception("Failed analyzing photo %s: %s", photo_item.get("file_path"), exc)
+                succeeded = False
+            else:
+                succeeded = True
             finally:
                 with lock:
-                    completed += 1
-                    cur = completed
-                database.update_album_status(album_id, "analyzing", analyzed_photos=cur)
+                    processed += 1
+                    if succeeded:
+                        analyzed += 1
+                    else:
+                        failed += 1
+                    processed_count = processed
+                    analyzed_count = analyzed
+                    failed_count = failed
+                database.update_album_status(
+                    album_id,
+                    "analyzing",
+                    analyzed_photos=analyzed_count,
+                )
                 _emit(
                     album_id,
                     {
                         "type": "progress",
                         "status": "analyzing",
-                        "analyzed": cur,
+                        "analyzed": analyzed_count,
+                        "processed": processed_count,
+                        "failed": failed_count,
                         "total": total,
                         "album_id": album_id,
                     },
@@ -210,18 +280,122 @@ def run_album_pipeline_sync(
             for fut in concurrent.futures.as_completed(futures):
                 fut.result()
 
+        if cancel_event and cancel_event.is_set():
+            database.update_album_status(
+                album_id,
+                "cancelled",
+                analyzed_photos=analyzed,
+                error_message="Análise cancelada pelo utilizador.",
+            )
+            _emit(
+                album_id,
+                {
+                    "type": "complete",
+                    "status": "cancelled",
+                    "analyzed": analyzed,
+                    "processed": processed,
+                    "total": total,
+                    "album_id": album_id,
+                },
+            )
+            return
+
+        if failed:
+            recompute_album_cull(album_id, settings, analyzed_only=True)
+            if cancel_event and cancel_event.is_set():
+                database.update_album_status(
+                    album_id,
+                    "cancelled",
+                    analyzed_photos=analyzed,
+                    error_message="Análise cancelada pelo utilizador.",
+                )
+                _emit(
+                    album_id,
+                    {
+                        "type": "complete",
+                        "status": "cancelled",
+                        "analyzed": analyzed,
+                        "processed": processed,
+                        "total": total,
+                        "album_id": album_id,
+                    },
+                )
+                return
+            error_message = f"Falha na análise de {failed} de {total} fotografias."
+            database.update_album_status(
+                album_id,
+                "error",
+                analyzed_photos=analyzed,
+                error_message=error_message,
+            )
+            _emit(
+                album_id,
+                {
+                    "type": "error",
+                    "status": "error",
+                    "error": error_message,
+                    "analyzed": analyzed,
+                    "failed": failed,
+                    "total": total,
+                    "album_id": album_id,
+                },
+            )
+            return
+
+        if cancel_event and cancel_event.is_set():
+            database.update_album_status(
+                album_id,
+                "cancelled",
+                analyzed_photos=analyzed,
+                error_message="Análise cancelada pelo utilizador.",
+            )
+            _emit(
+                album_id,
+                {
+                    "type": "complete",
+                    "status": "cancelled",
+                    "analyzed": analyzed,
+                    "processed": processed,
+                    "total": total,
+                    "album_id": album_id,
+                },
+            )
+            return
+
         recompute_album_cull(album_id, settings)
-        database.update_album_status(album_id, "ready", analyzed_photos=total)
+        if cancel_event and cancel_event.is_set():
+            database.update_album_status(
+                album_id,
+                "cancelled",
+                analyzed_photos=analyzed,
+                error_message="Análise cancelada pelo utilizador.",
+            )
+            _emit(
+                album_id,
+                {
+                    "type": "complete",
+                    "status": "cancelled",
+                    "analyzed": analyzed,
+                    "processed": processed,
+                    "total": total,
+                    "album_id": album_id,
+                },
+            )
+            return
+        database.update_album_status(album_id, "ready", analyzed_photos=analyzed)
         _emit(
             album_id,
-            {"type": "complete", "status": "ready", "analyzed": total, "total": total, "album_id": album_id},
+            {"type": "complete", "status": "ready", "analyzed": analyzed, "total": total, "album_id": album_id},
         )
     except Exception as exc:
         logger.exception("Album pipeline error for album %s: %s", album_id, exc)
         database.update_album_status(album_id, "error", error_message=str(exc))
         _emit(album_id, {"type": "error", "error": str(exc), "album_id": album_id})
     finally:
-        _active_jobs.pop(album_id, None)
+        with _jobs_lock:
+            job = _active_jobs.get(album_id)
+            if job and job.cancel_event is cancel_event:
+                _active_jobs.pop(album_id, None)
 
 
 def start_album_pipeline_background(
@@ -232,10 +406,37 @@ def start_album_pipeline_background(
     selected_files: Optional[List[str]] = None,
 ) -> None:
     cancel_event = threading.Event()
-    _active_jobs[album_id] = cancel_event
     t = threading.Thread(
         target=run_album_pipeline_sync,
         args=(album_id, folder_path, include_subfolders, settings, cancel_event, selected_files),
         daemon=True,
     )
-    t.start()
+    with _jobs_lock:
+        existing = _active_jobs.get(album_id)
+        if existing and existing.thread.is_alive():
+            raise RuntimeError(f"Album {album_id} já tem uma análise em curso.")
+        _active_jobs.pop(album_id, None)
+        _active_jobs[album_id] = ActiveAlbumJob(cancel_event, t)
+        t.start()
+
+
+def is_album_pipeline_active(album_id: int) -> bool:
+    with _jobs_lock:
+        job = _active_jobs.get(album_id)
+        return bool(job and job.thread.is_alive())
+
+
+def cancel_album_pipeline(
+    album_id: int,
+    wait: bool = False,
+    timeout: Optional[float] = None,
+) -> bool:
+    with _jobs_lock:
+        job = _active_jobs.get(album_id)
+        if job is None:
+            return True
+        job.cancel_event.set()
+
+    if wait:
+        job.thread.join(timeout=timeout)
+    return not job.thread.is_alive()

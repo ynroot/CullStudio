@@ -86,6 +86,8 @@ export const api = {
     req<FolderBrowseResult>(`/api/folders/browse?path=${encodeURIComponent(folderPath)}`),
   deleteAlbum: (albumId: number) =>
     req<{ ok: boolean }>(`/api/albums/${albumId}`, { method: "DELETE" }),
+  cancelAlbum: (albumId: number) =>
+    req<{ ok: boolean }>(`/api/albums/${albumId}/cancel`, { method: "POST" }),
   getPhotos: (albumId: number) => req<Photo[]>(`/api/albums/${albumId}/photos`),
   recullAlbum: (albumId: number, settings: CullingSettings) =>
     req<AlbumSummary>(`/api/albums/${albumId}/recull`, {
@@ -124,6 +126,7 @@ export const api = {
       xmp_written: number;
       files_transferred: number;
       exported_paths: string[];
+      warnings: string[];
     }>(`/api/albums/${albumId}/export`, {
       method: "POST",
       body: JSON.stringify(payload),

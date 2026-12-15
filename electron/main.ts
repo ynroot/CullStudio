@@ -30,27 +30,66 @@ async function ensureBackendRunning(): Promise<void> {
   if (alreadyUp) return;
 
   const projectRoot = path.resolve(__dirname, "..");
-  const backendDir = path.join(projectRoot, "backend");
-  const venvPython = path.join(backendDir, ".venv", "bin", "python");
-  const pythonBin = fs.existsSync(venvPython) ? venvPython : "python3";
+  let command: string;
+  let args: string[];
+  let cwd: string;
 
-  backendProcess = spawn(
-    pythonBin,
-    ["-m", "uvicorn", "app.main:app", "--host", BACKEND_HOST, "--port", String(BACKEND_PORT)],
-    {
-      cwd: backendDir,
-      stdio: "pipe",
-      env: { ...process.env, PYTHONUNBUFFERED: "1" },
+  if (app.isPackaged) {
+    cwd = path.join(process.resourcesPath, "backend");
+    command = path.join(
+      cwd,
+      process.platform === "win32" ? "cullstudio-backend.exe" : "cullstudio-backend"
+    );
+    args = [];
+    if (!fs.existsSync(command)) {
+      throw new Error(`Packaged backend was not found: ${command}`);
     }
-  );
+  } else {
+    const backendDir = path.join(projectRoot, "backend");
+    const venvPython = path.join(
+      backendDir,
+      ".venv",
+      process.platform === "win32" ? "Scripts/python.exe" : "bin/python"
+    );
+    command = fs.existsSync(venvPython)
+      ? venvPython
+      : process.platform === "win32"
+        ? "python"
+        : "python3";
+    args = [
+      "-m",
+      "uvicorn",
+      "app.main:app",
+      "--host",
+      BACKEND_HOST,
+      "--port",
+      String(BACKEND_PORT),
+    ];
+    cwd = backendDir;
+  }
+
+  const launch = { error: null as Error | null };
+  backendProcess = spawn(command, args, {
+    cwd,
+    stdio: "pipe",
+    windowsHide: true,
+    env: { ...process.env, PYTHONUNBUFFERED: "1" },
+  });
 
   backendProcess.stdout?.on("data", (d) => process.stdout.write(`[backend] ${d}`));
   backendProcess.stderr?.on("data", (d) => process.stderr.write(`[backend] ${d}`));
+  backendProcess.once("error", (error) => {
+    launch.error = error;
+  });
 
   for (let i = 0; i < 60; i++) {
     if (await checkUrlReady(`${BACKEND_URL}/api/health`)) return;
+    if (launch.error) {
+      throw new Error(`Could not start the backend: ${launch.error.message}`);
+    }
     await new Promise((r) => setTimeout(r, 300));
   }
+  throw new Error("The CullStudio backend did not become ready.");
 }
 
 async function createWindow(): Promise<void> {
@@ -62,8 +101,12 @@ async function createWindow(): Promise<void> {
     minWidth: 1120,
     minHeight: 720,
     backgroundColor: "#0e1015",
-    titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 16, y: 14 },
+    ...(process.platform === "darwin"
+      ? {
+          titleBarStyle: "hiddenInset" as const,
+          trafficLightPosition: { x: 16, y: 14 },
+        }
+      : {}),
     title: "CullStudio",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -199,7 +242,11 @@ ipcMain.handle(
   }
 );
 
-app.whenReady().then(createWindow);
+app.whenReady().then(createWindow).catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  dialog.showErrorBox("CullStudio could not start", message);
+  app.quit();
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

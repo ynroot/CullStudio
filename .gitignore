@@ -1,1 +1,8 @@
 node_modules
+/backend/.venv/
+/backend/.pytest_cache/
+/backend/**/__pycache__/
+*.py[cod]
+/release/
+/backend/build/
+/backend/dist/

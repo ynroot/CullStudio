@@ -54,6 +54,11 @@ export const App: React.FC = () => {
     await refreshHome();
   };
 
+  const handleCancelAlbum = async (albumId: number) => {
+    await api.cancelAlbum(albumId);
+    await refreshHome();
+  };
+
   const handleWarmup = async () => {
     const res = await api.warmupModels();
     setHealth((prev) => (prev ? { ...prev, ai: res.ai } : { ok: true, ai: res.ai }));
@@ -78,6 +83,7 @@ export const App: React.FC = () => {
         health={health}
         onOpenAlbum={setActiveAlbumId}
         onDeleteAlbum={handleDeleteAlbum}
+        onCancelAlbum={handleCancelAlbum}
         onOpenImport={(selection) => {
           setImportSelection(selection);
           setShowImport(true);

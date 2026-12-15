@@ -9,6 +9,7 @@ import {
   Sparkles,
   Trash2,
   UploadCloud,
+  X,
 } from "lucide-react";
 import { AIHealth, AlbumSummary } from "../types/cull";
 
@@ -21,7 +22,8 @@ interface HomeScreenProps {
   albums: AlbumSummary[];
   health: AIHealth | null;
   onOpenAlbum: (albumId: number) => void;
-  onDeleteAlbum: (albumId: number) => void;
+  onDeleteAlbum: (albumId: number) => Promise<void>;
+  onCancelAlbum: (albumId: number) => Promise<void>;
   onOpenImport: (selection?: ImportSelection) => void;
   onWarmupModels: () => Promise<void>;
 }
@@ -31,11 +33,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   health,
   onOpenAlbum,
   onDeleteAlbum,
+  onCancelAlbum,
   onOpenImport,
   onWarmupModels,
 }) => {
   const [warming, setWarming] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionAlbumId, setActionAlbumId] = useState<number | null>(null);
 
   const handleWarmup = async () => {
     setWarming(true);
@@ -66,6 +71,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       return;
     }
     onOpenImport();
+  };
+
+  const handleCancelAlbum = async (albumId: number) => {
+    setActionAlbumId(albumId);
+    setActionError(null);
+    try {
+      await onCancelAlbum(albumId);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Não foi possível cancelar a análise.");
+    } finally {
+      setActionAlbumId(null);
+    }
+  };
+
+  const handleDeleteAlbum = async (albumId: number) => {
+    setActionAlbumId(albumId);
+    setActionError(null);
+    try {
+      await onDeleteAlbum(albumId);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Não foi possível apagar o álbum.");
+    } finally {
+      setActionAlbumId(null);
+    }
   };
 
   return (
@@ -144,6 +173,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               Álbuns Recentes ({albums.length})
             </h3>
           </div>
+          {actionError && (
+            <div className="mb-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+              {actionError}
+            </div>
+          )}
 
           {albums.length === 0 ? (
             <div className="rounded-2xl border border-zinc-800/80 bg-[#12151e] p-10 text-center text-sm text-zinc-500">
@@ -172,16 +206,33 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                             {alb.folder_path}
                           </p>
                         </div>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteAlbum(alb.id);
-                          }}
-                          className="p-1.5 rounded-lg text-zinc-600 hover:text-rose-400 hover:bg-rose-500/10 transition"
-                          title="Apagar álbum"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {(alb.status === "scanning" || alb.status === "analyzing") && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleCancelAlbum(alb.id);
+                              }}
+                              disabled={actionAlbumId === alb.id}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-amber-300 hover:bg-amber-500/10 disabled:opacity-50"
+                              title="Cancelar análise"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              Cancelar
+                            </button>
+                          )}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleDeleteAlbum(alb.id);
+                            }}
+                            disabled={actionAlbumId === alb.id}
+                            className="p-1.5 rounded-lg text-zinc-600 hover:text-rose-400 hover:bg-rose-500/10 transition"
+                            title="Apagar álbum"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap gap-1.5 mt-3">
@@ -215,6 +266,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         </div>
                       ) : alb.status === "error" ? (
                         <div className="text-xs text-rose-400">Erro: {alb.error_message}</div>
+                      ) : alb.status === "cancelled" ? (
+                        <div className="text-xs text-amber-300">
+                          Análise cancelada · {alb.analyzed_photos}/{alb.total_photos} fotos analisadas
+                        </div>
                       ) : (
                         <div className="grid grid-cols-3 gap-2 pt-3 border-t border-zinc-800/80 text-center">
                           <div>

@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import errno
+import os
 import shutil
+import tempfile
+import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .models_schema import ExportRequest, PhotoOut
 
@@ -56,26 +60,43 @@ def resolve_xmp_rating_and_label(photo: PhotoOut) -> Tuple[int, str]:
 
 def write_xmp_sidecar(media_path: Path, rating: int, label: str) -> Path:
     xmp_path = media_path.with_suffix(".xmp")
-    if xmp_path.exists():
-        try:
-            ET.register_namespace("x", "adobe:ns:meta/")
-            ET.register_namespace("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#")
-            ET.register_namespace("xmp", "http://ns.adobe.com/xap/1.0/")
-            tree = ET.parse(str(xmp_path))
-            root = tree.getroot()
-            desc = root.find(".//{http://www.w3.org/1999/02/22-rdf-syntax-ns#}Description")
-            if desc is not None:
-                desc.set("{http://ns.adobe.com/xap/1.0/}Rating", str(rating))
-                if label:
-                    desc.set("{http://ns.adobe.com/xap/1.0/}Label", label)
-                tree.write(str(xmp_path), encoding="utf-8", xml_declaration=False)
-                return xmp_path
-        except Exception:
-            pass
-
-    content = XMP_TEMPLATE.format(rating=rating, label=label)
-    xmp_path.write_text(content, encoding="utf-8")
+    _atomic_write(xmp_path, _build_xmp_content(media_path, rating, label))
     return xmp_path
+
+
+def _atomic_write(path: Path, content: bytes) -> None:
+    temp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with temp_path.open("xb") as temp_file:
+            temp_file.write(content)
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+        os.replace(temp_path, path)
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def _build_xmp_content(media_path: Path, rating: int, label: str) -> bytes:
+    xmp_path = media_path.with_suffix(".xmp")
+    if not xmp_path.exists():
+        return XMP_TEMPLATE.format(rating=rating, label=label).encode("utf-8")
+
+    try:
+        ET.register_namespace("x", "adobe:ns:meta/")
+        ET.register_namespace("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#")
+        ET.register_namespace("xmp", "http://ns.adobe.com/xap/1.0/")
+        tree = ET.parse(str(xmp_path))
+    except ET.ParseError as exc:
+        raise ValueError(f"Sidecar XMP inválido: {xmp_path}") from exc
+
+    root = tree.getroot()
+    desc = root.find(".//{http://www.w3.org/1999/02/22-rdf-syntax-ns#}Description")
+    if desc is None:
+        raise ValueError(f"Sidecar XMP sem descrição RDF: {xmp_path}")
+    desc.set("{http://ns.adobe.com/xap/1.0/}Rating", str(rating))
+    if label:
+        desc.set("{http://ns.adobe.com/xap/1.0/}Label", label)
+    return ET.tostring(root, encoding="utf-8", xml_declaration=False)
 
 
 def _filter_target_photos(photos: List[PhotoOut], req: ExportRequest) -> List[PhotoOut]:
@@ -92,55 +113,182 @@ def _filter_target_photos(photos: List[PhotoOut], req: ExportRequest) -> List[Ph
     ]
 
 
-def export_photos(photos: List[PhotoOut], req: ExportRequest) -> Dict[str, object]:
+def export_photos(
+    photos: List[PhotoOut],
+    req: ExportRequest,
+    on_move: Optional[Callable[[Dict[int, Tuple[str, Optional[str]]]], None]] = None,
+) -> Dict[str, object]:
     targets = _filter_target_photos(photos, req)
+    xmp_pool = photos if req.write_xmp_for_all else targets
+    xmp_updates: Dict[Path, bytes] = {}
     xmp_written = 0
-    files_transferred = 0
-    exported_paths: List[str] = []
 
-    if req.write_xmp_for_all:
-        xmp_pool = photos
-    else:
-        xmp_pool = targets
-
-    for p in xmp_pool:
-        rating, label = resolve_xmp_rating_and_label(p)
-        src = Path(p.file_path)
-        if src.exists():
-            write_xmp_sidecar(src, rating, label)
+    for photo in xmp_pool:
+        rating, label = resolve_xmp_rating_and_label(photo)
+        sources = [Path(photo.file_path)]
+        if req.include_paired_raw and photo.paired_raw_path:
+            sources.append(Path(photo.paired_raw_path))
+        for source in sources:
+            if not source.is_file():
+                raise ValueError(f"Ficheiro de origem não encontrado: {source}")
+            sidecar = source.with_suffix(".xmp")
+            content = _build_xmp_content(source, rating, label)
+            if sidecar in xmp_updates and xmp_updates[sidecar] != content:
+                raise ValueError(f"Mais de uma fotografia tenta atualizar o mesmo XMP: {sidecar}")
+            xmp_updates[sidecar] = content
             xmp_written += 1
-        if req.include_paired_raw and p.paired_raw_path:
-            raw_p = Path(p.paired_raw_path)
-            if raw_p.exists():
-                write_xmp_sidecar(raw_p, rating, label)
-                xmp_written += 1
+
+    transfer_records: List[Tuple[Path, Path, bool]] = []
+    path_updates: Dict[int, Tuple[str, Optional[str]]] = {}
+    destination_dir: Optional[Path] = None
 
     if req.mode in ("copy_selected", "move_selected"):
         if not req.destination_folder:
             raise ValueError("Pasta de destino é obrigatória para copiar ou mover ficheiros.")
-        dest_dir = Path(req.destination_folder)
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        transfer = shutil.copy2 if req.mode == "copy_selected" else shutil.move
+        if req.mode == "move_selected" and on_move is None:
+            raise ValueError("A operação de mover exige persistir os novos caminhos do álbum.")
 
-        for p in targets:
-            candidates = [Path(p.file_path)]
-            if req.include_paired_raw and p.paired_raw_path:
-                candidates.append(Path(p.paired_raw_path))
-            for src in candidates:
-                if not src.exists():
-                    continue
-                dest = dest_dir / src.name
-                transfer(str(src), str(dest))
-                exported_paths.append(str(dest))
-                files_transferred += 1
-                xmp_src = src.with_suffix(".xmp")
-                if xmp_src.exists():
-                    transfer(str(xmp_src), str(dest_dir / xmp_src.name))
+        destination_dir = Path(req.destination_folder).expanduser()
+        if destination_dir.exists() and not destination_dir.is_dir():
+            raise ValueError(f"A pasta de destino não é uma pasta: {destination_dir}")
+
+        source_destinations: Dict[Path, Path] = {}
+        media_destinations: Dict[Path, Path] = {}
+        media_sources: set[Path] = set()
+        sidecar_sources: set[Path] = set()
+
+        def add_transfer(source: Path, is_media: bool) -> Path:
+            if not source.is_file() and source not in xmp_updates:
+                raise ValueError(f"Ficheiro de origem não encontrado: {source}")
+            source_key = source.resolve()
+            destination = destination_dir / source.name
+            previous = source_destinations.get(destination)
+            if previous is not None and previous != source_key:
+                raise ValueError(f"Vários ficheiros têm o mesmo nome de destino: {destination}")
+            source_destinations[destination] = source_key
+            if previous is None:
+                transfer_records.append((source, destination, is_media))
+            if is_media:
+                media_destinations[source] = destination
+                media_sources.add(source)
+            else:
+                sidecar_sources.add(source)
+            return destination
+
+        for photo in targets:
+            sources = [Path(photo.file_path)]
+            paired_source = Path(photo.paired_raw_path) if req.include_paired_raw and photo.paired_raw_path else None
+            if paired_source:
+                sources.append(paired_source)
+
+            for source in sources:
+                add_transfer(source, is_media=True)
+                sidecar = source.with_suffix(".xmp")
+                if sidecar.exists() or sidecar in xmp_updates:
+                    add_transfer(sidecar, is_media=False)
+
+            new_main_path = str(media_destinations[Path(photo.file_path)])
+            new_paired_path = (
+                str(media_destinations[paired_source])
+                if paired_source
+                else photo.paired_raw_path
+            )
+            path_updates[photo.id] = (new_main_path, new_paired_path)
+
+        for _source, destination, _is_media in transfer_records:
+            if destination.exists():
+                raise ValueError(f"O ficheiro já existe no destino: {destination}")
+
+        if destination_dir.exists():
+            destination_dir.mkdir(parents=True, exist_ok=True)
+        else:
+            destination_dir.mkdir(parents=True, exist_ok=True)
+
+    xmp_backups: Dict[Path, Optional[bytes]] = {}
+    committed_destinations: List[Path] = []
+    warnings: List[str] = []
+    database_committed = False
+
+    try:
+        for sidecar, content in xmp_updates.items():
+            xmp_backups[sidecar] = sidecar.read_bytes() if sidecar.exists() else None
+            _atomic_write(sidecar, content)
+
+        if destination_dir is not None:
+            with tempfile.TemporaryDirectory(prefix=".cullstudio-export-", dir=destination_dir) as stage_dir:
+                staged: List[Tuple[Path, Path, bool]] = []
+                for index, (source, destination, is_media) in enumerate(transfer_records):
+                    stage_path = Path(stage_dir) / str(index)
+                    shutil.copy2(source, stage_path)
+                    staged.append((stage_path, destination, is_media))
+
+                for stage_path, destination, _is_media in staged:
+                    try:
+                        os.link(stage_path, destination)
+                    except OSError as exc:
+                        unsupported_hardlink = {
+                            errno.EPERM,
+                            errno.EACCES,
+                            errno.EXDEV,
+                            errno.EOPNOTSUPP,
+                            errno.ENOTSUP,
+                        }
+                        if exc.errno not in unsupported_hardlink:
+                            raise
+                        if destination.exists():
+                            raise FileExistsError(
+                                errno.EEXIST,
+                                "O ficheiro já existe no destino.",
+                                str(destination),
+                            ) from exc
+                        os.rename(stage_path, destination)
+                    committed_destinations.append(destination)
+
+            if req.mode == "move_selected":
+                assert on_move is not None
+                on_move(path_updates)
+                database_committed = True
+                for source in [*media_sources, *sidecar_sources]:
+                    try:
+                        source.unlink()
+                    except OSError as exc:
+                        warnings.append(f"Não foi possível remover a origem {source}: {exc}")
+
+    except Exception as exc:
+        if not database_committed:
+            rollback_errors: List[str] = []
+            for destination in reversed(committed_destinations):
+                try:
+                    destination.unlink(missing_ok=True)
+                except OSError as rollback_exc:
+                    rollback_errors.append(f"{destination}: {rollback_exc}")
+            for sidecar, original in xmp_backups.items():
+                try:
+                    if original is None:
+                        sidecar.unlink(missing_ok=True)
+                    else:
+                        _atomic_write(sidecar, original)
+                except OSError as rollback_exc:
+                    rollback_errors.append(f"{sidecar}: {rollback_exc}")
+            if rollback_errors:
+                raise RuntimeError(
+                    f"A exportação falhou ({exc}) e o rollback foi incompleto: {'; '.join(rollback_errors)}"
+                ) from exc
+        raise
+
+    if req.mode in ("copy_selected", "move_selected"):
+        exported_paths = [
+            str(destination)
+            for _source, destination, is_media in transfer_records
+            if is_media
+        ]
+        files_transferred = len(exported_paths)
     else:
         exported_paths = [
             p.paired_raw_path if (req.include_paired_raw and p.paired_raw_path) else p.file_path
             for p in targets
         ]
+        files_transferred = 0
 
     return {
         "ok": True,
@@ -149,4 +297,5 @@ def export_photos(photos: List[PhotoOut], req: ExportRequest) -> Dict[str, objec
         "xmp_written": xmp_written,
         "files_transferred": files_transferred,
         "exported_paths": exported_paths,
+        "warnings": warnings,
     }

@@ -375,6 +375,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
           album={album}
           selectedCount={selectedKeeperCount}
           onClose={() => setShowExport(false)}
+          onExportComplete={loadData}
         />
       )}
     </div>

@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import subprocess
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -138,12 +139,15 @@ def normalize_folder_input(raw_path: str) -> Path:
 def _build_scanned_items(
     files: List[Path],
     group_raw_jpeg_pairs: bool = True,
+    cancel_event: Optional[threading.Event] = None,
 ) -> List[Dict[str, Any]]:
     files = sorted(set(files), key=lambda x: str(x).lower())
 
     if not group_raw_jpeg_pairs:
         items = []
         for p in files:
+            if cancel_event and cancel_event.is_set():
+                break
             meta = extract_exif(p)
             items.append(
                 {
@@ -160,6 +164,8 @@ def _build_scanned_items(
     # Group by (parent_dir, lowercase_stem) to pair RAW + JPEG
     grouped: Dict[Tuple[Path, str], Dict[str, List[Path]]] = {}
     for p in files:
+        if cancel_event and cancel_event.is_set():
+            return []
         key = (p.parent, p.stem.lower())
         bucket = grouped.setdefault(key, {"raw": [], "std": []})
         if p.suffix.lower() in config.RAW_EXTENSIONS:
@@ -169,6 +175,8 @@ def _build_scanned_items(
 
     items = []
     for (_parent, _stem), bucket in grouped.items():
+        if cancel_event and cancel_event.is_set():
+            break
         if bucket["raw"] and bucket["std"]:
             primary = bucket["std"][0]
             paired_raw = bucket["raw"][0]
@@ -203,10 +211,16 @@ def _build_scanned_items(
     return items
 
 
-def _collect_supported_files(folder_path: Path, include_subfolders: bool) -> List[Path]:
+def _collect_supported_files(
+    folder_path: Path,
+    include_subfolders: bool,
+    cancel_event: Optional[threading.Event] = None,
+) -> List[Path]:
     iterator = folder_path.rglob("*") if include_subfolders else folder_path.glob("*")
     files: List[Path] = []
     for p in iterator:
+        if cancel_event and cancel_event.is_set():
+            break
         if not p.is_file():
             continue
         if p.name.startswith(".") or p.name.startswith("._"):
@@ -220,20 +234,34 @@ def scan_folder(
     folder_path: Path,
     include_subfolders: bool = True,
     group_raw_jpeg_pairs: bool = True,
+    cancel_event: Optional[threading.Event] = None,
 ) -> List[Dict[str, Any]]:
     if not folder_path.exists() or not folder_path.is_dir():
         raise FileNotFoundError(f"Pasta não encontrada: {folder_path}")
 
-    files = _collect_supported_files(folder_path, include_subfolders=include_subfolders)
-    return _build_scanned_items(files, group_raw_jpeg_pairs=group_raw_jpeg_pairs)
+    files = _collect_supported_files(
+        folder_path,
+        include_subfolders=include_subfolders,
+        cancel_event=cancel_event,
+    )
+    if cancel_event and cancel_event.is_set():
+        return []
+    return _build_scanned_items(
+        files,
+        group_raw_jpeg_pairs=group_raw_jpeg_pairs,
+        cancel_event=cancel_event,
+    )
 
 
 def scan_selected_files(
     file_paths: List[str],
     group_raw_jpeg_pairs: bool = True,
+    cancel_event: Optional[threading.Event] = None,
 ) -> List[Dict[str, Any]]:
     files: List[Path] = []
     for raw in file_paths:
+        if cancel_event and cancel_event.is_set():
+            return []
         p = normalize_folder_input(raw)
         if not p.exists() or not p.is_file():
             continue
@@ -241,7 +269,13 @@ def scan_selected_files(
             continue
         if p.suffix.lower() in config.SUPPORTED_EXTENSIONS:
             files.append(p)
-    return _build_scanned_items(files, group_raw_jpeg_pairs=group_raw_jpeg_pairs)
+    if cancel_event and cancel_event.is_set():
+        return []
+    return _build_scanned_items(
+        files,
+        group_raw_jpeg_pairs=group_raw_jpeg_pairs,
+        cancel_event=cancel_event,
+    )
 
 
 def inspect_folder_contents(

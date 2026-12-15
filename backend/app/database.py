@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 
@@ -394,10 +394,13 @@ def save_photo_analysis(
 def get_album_features_for_culling(
     album_id: int,
     db_path: Optional[Path] = None,
+    analyzed_only: bool = True,
 ) -> List[Dict[str, Any]]:
+    analyzed_clause = " AND analyzed = 1" if analyzed_only else ""
     with get_conn(db_path) as conn:
         rows = conn.execute(
-            "SELECT * FROM photos WHERE album_id = ? ORDER BY captured_ts ASC, file_name ASC, id ASC",
+            f"SELECT * FROM photos WHERE album_id = ?{analyzed_clause} "
+            "ORDER BY captured_ts ASC, file_name ASC, id ASC",
             (album_id,),
         ).fetchall()
         face_rows = conn.execute(
@@ -549,6 +552,7 @@ def get_album_photos(
 
 
 def batch_update_photos(
+    album_id: int,
     photo_ids: Iterable[int],
     rating: Optional[int] = None,
     color_label: Optional[str] = None,
@@ -556,7 +560,7 @@ def batch_update_photos(
     ai_status: Optional[str] = None,
     db_path: Optional[Path] = None,
 ) -> int:
-    ids = list(photo_ids)
+    ids = list(dict.fromkeys(photo_ids))
     if not ids:
         return 0
     updates: List[str] = []
@@ -573,12 +577,55 @@ def batch_update_photos(
     if ai_status is not None:
         updates.append("ai_status = ?")
         params.append(ai_status)
-    if not updates:
-        return 0
     placeholders = ",".join("?" for _ in ids)
     with get_conn(db_path) as conn:
+        rows = conn.execute(
+            f"SELECT id FROM photos WHERE album_id = ? AND id IN ({placeholders})",
+            [album_id, *ids],
+        ).fetchall()
+        if len(rows) != len(ids):
+            raise ValueError("Uma ou mais fotografias não pertencem a este álbum.")
+        if not updates:
+            return 0
         cur = conn.execute(
-            f"UPDATE photos SET {', '.join(updates)} WHERE id IN ({placeholders})",
-            [*params, *ids],
+            f"UPDATE photos SET {', '.join(updates)} "
+            f"WHERE album_id = ? AND id IN ({placeholders})",
+            [*params, album_id, *ids],
         )
         return cur.rowcount
+
+
+def update_photo_file_paths(
+    album_id: int,
+    path_updates: Dict[int, Tuple[str, Optional[str]]],
+    db_path: Optional[Path] = None,
+) -> int:
+    if not path_updates:
+        return 0
+    with get_conn(db_path) as conn:
+        ids = list(path_updates)
+        placeholders = ",".join("?" for _ in ids)
+        rows = conn.execute(
+            f"SELECT id, file_path, paired_raw_path FROM photos "
+            f"WHERE album_id = ? AND id IN ({placeholders})",
+            [album_id, *ids],
+        ).fetchall()
+        if len(rows) != len(path_updates):
+            raise ValueError("Não foi possível atualizar todos os caminhos das fotografias.")
+
+        moved_paths: Dict[str, str] = {}
+        for row in rows:
+            new_file_path, new_paired_path = path_updates[row["id"]]
+            moved_paths[row["file_path"]] = new_file_path
+            old_paired_path = row["paired_raw_path"]
+            if old_paired_path and new_paired_path and old_paired_path != new_paired_path:
+                moved_paths[old_paired_path] = new_paired_path
+
+        for old_path, new_path in moved_paths.items():
+            conn.execute("UPDATE photos SET file_path = ? WHERE file_path = ?", (new_path, old_path))
+            conn.execute(
+                "UPDATE photos SET paired_raw_path = ? WHERE paired_raw_path = ?",
+                (new_path, old_path),
+            )
+
+        return len(path_updates)

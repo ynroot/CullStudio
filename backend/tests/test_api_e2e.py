@@ -124,6 +124,18 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
         assert selected_album is not None
         assert selected_album["status"] == "ready", selected_album.get("error_message")
         assert selected_album["total_photos"] == 1
+        selected_photos = client.get(f"/api/albums/{selected_album_id}/photos").json()
+        selected_photo_id = selected_photos[0]["id"]
+
+        cross_album_patch = client.patch(
+            f"/api/albums/{album_id}/photos/batch",
+            json={"photo_ids": [selected_photo_id], "rating": 1},
+        )
+        assert cross_album_patch.status_code == 400
+        selected_photo_after_patch = client.get(
+            f"/api/albums/{selected_album_id}/photos"
+        ).json()[0]
+        assert selected_photo_after_patch["rating"] == 0
 
         photos_res = client.get(f"/api/albums/{album_id}/photos")
         assert photos_res.status_code == 200
@@ -154,3 +166,28 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
         assert export_res.status_code == 200
         assert export_res.json()["xmp_written"] == 3
         assert (shoot_dir / "01_landscape_sharp.xmp").exists()
+
+        destination = tmp_path / "moved"
+        move_res = client.post(
+            f"/api/albums/{selected_album_id}/export",
+            json={
+                "mode": "move_selected",
+                "destination_folder": str(destination),
+                "include_paired_raw": False,
+                "filter_scope": "custom_ids",
+                "photo_ids": [selected_photo_id],
+                "write_xmp_for_all": False,
+            },
+        )
+        assert move_res.status_code == 200, move_res.text
+        moved_file = destination / "01_landscape_sharp.jpg"
+        assert moved_file.exists()
+        assert not (shoot_dir / "01_landscape_sharp.jpg").exists()
+
+        moved_album_photo = client.get(
+            f"/api/albums/{selected_album_id}/photos"
+        ).json()[0]
+        assert moved_album_photo["file_path"] == str(moved_file)
+        moved_shared_photo = client.get(f"/api/albums/{album_id}/photos").json()
+        shared_photo = next(photo for photo in moved_shared_photo if photo["id"] == by_name["01_landscape_sharp.jpg"]["id"])
+        assert shared_photo["file_path"] == str(moved_file)

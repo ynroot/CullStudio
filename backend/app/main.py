@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Optional, Set
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -249,7 +249,25 @@ def delete_album(album_id: int) -> Dict[str, bool]:
     album = database.get_album(album_id)
     if not album:
         raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    if not pipeline.cancel_album_pipeline(album_id, wait=True, timeout=60):
+        raise HTTPException(
+            status_code=409,
+            detail="O processamento ainda está a terminar. Tenta apagar o álbum novamente.",
+        )
     database.delete_album(album_id)
+    return {"ok": True}
+
+
+@app.post("/api/albums/{album_id}/cancel")
+def cancel_album(album_id: int) -> Dict[str, bool]:
+    if not database.get_album(album_id):
+        raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    stopped = pipeline.cancel_album_pipeline(album_id, wait=True, timeout=60)
+    if not stopped:
+        raise HTTPException(
+            status_code=409,
+            detail="O processamento ainda está a terminar. Tenta cancelar novamente.",
+        )
     return {"ok": True}
 
 
@@ -266,6 +284,8 @@ def recull_album(album_id: int, settings: CullingSettings) -> AlbumSummary:
     album = database.get_album(album_id)
     if not album:
         raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    if pipeline.is_album_pipeline_active(album_id):
+        raise HTTPException(status_code=409, detail="A análise deste álbum ainda está em curso.")
     pipeline.recompute_album_cull(album_id, settings)
     updated = database.get_album(album_id)
     assert updated is not None
@@ -277,13 +297,17 @@ def batch_update_album_photos(album_id: int, req: BatchUpdatePhotosRequest) -> D
     album = database.get_album(album_id)
     if not album:
         raise HTTPException(status_code=404, detail="Álbum não encontrado")
-    updated = database.batch_update_photos(
-        photo_ids=req.photo_ids,
-        rating=req.rating,
-        color_label=req.color_label,
-        user_flag=req.user_flag,
-        ai_status=req.ai_status,
-    )
+    try:
+        updated = database.batch_update_photos(
+            album_id=album_id,
+            photo_ids=req.photo_ids,
+            rating=req.rating,
+            color_label=req.color_label,
+            user_flag=req.user_flag,
+            ai_status=req.ai_status,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"ok": True, "updated": updated}
 
 
@@ -293,8 +317,16 @@ def export_album(album_id: int, req: ExportRequest) -> Dict[str, Any]:
     if not album:
         raise HTTPException(status_code=404, detail="Álbum não encontrado")
     photos = database.get_album_photos(album_id)
+
+    def persist_moved_photo_paths(path_updates: Dict[int, tuple[str, Optional[str]]]) -> None:
+        database.update_photo_file_paths(album_id, path_updates)
+
     try:
-        return export_photos(photos, req)
+        return export_photos(
+            photos,
+            req,
+            on_move=persist_moved_photo_paths if req.mode == "move_selected" else None,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

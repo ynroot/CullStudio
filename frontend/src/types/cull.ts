@@ -108,7 +108,7 @@ export interface AlbumSummary {
   name: string;
   folder_path: string;
   created_at: string;
-  status: "scanning" | "analyzing" | "ready" | "error";
+  status: "scanning" | "analyzing" | "ready" | "error" | "cancelled";
   total_photos: number;
   analyzed_photos: number;
   selected_count: number;

@@ -7,12 +7,14 @@ interface ExportModalProps {
   album: AlbumSummary;
   selectedCount: number;
   onClose: () => void;
+  onExportComplete: () => Promise<void>;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
   album,
   selectedCount,
   onClose,
+  onExportComplete,
 }) => {
   const [mode, setMode] = useState<"xmp_sidecar" | "copy_selected" | "move_selected">("xmp_sidecar");
   const [filterScope, setFilterScope] = useState<"selected_or_picked" | "rating_gte_1">("selected_or_picked");
@@ -26,6 +28,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     xmp_written: number;
     files_transferred: number;
     exported_paths: string[];
+    warnings: string[];
   } | null>(null);
 
   const pickDest = async () => {
@@ -47,6 +50,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         write_xmp_for_all: writeXmpForAll,
       });
       setResult(res);
+      if (res.mode === "move_selected") {
+        try {
+          await onExportComplete();
+        } catch {
+          setError("A exportação terminou, mas não foi possível atualizar a vista do álbum.");
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao exportar.");
     } finally {
@@ -207,6 +217,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 {result.selected_count} selecionadas · {result.xmp_written} sidecars `.xmp` gravados
                 {result.files_transferred > 0 && ` · ${result.files_transferred} ficheiros transferidos`}
               </div>
+              {result.warnings.length > 0 && (
+                <ul className="list-inside list-disc space-y-1 text-amber-300">
+                  {result.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                </ul>
+              )}
               {window.cullAPI?.isElectron && result.exported_paths.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button

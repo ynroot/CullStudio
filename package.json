@@ -7,16 +7,68 @@
   "scripts": {
     "dev:backend": "cd backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8765 --reload",
     "dev:frontend": "cd frontend && npm run dev",
+    "build:backend": "node scripts/build-backend.mjs",
     "build:electron": "tsc -p electron/tsconfig.json",
     "build:frontend": "cd frontend && npm run build",
     "build": "npm run build:frontend && npm run build:electron",
+    "release:mac": "node scripts/release.mjs mac",
+    "release:win": "node scripts/release.mjs win",
+    "release:linux": "node scripts/release.mjs linux",
     "start": "npm run build:electron && electron .",
     "dev": "concurrently -k -n backend,frontend,electron -c blue,green,magenta \"npm run dev:backend\" \"npm run dev:frontend\" \"wait-on http://127.0.0.1:5173 http://127.0.0.1:8765/api/health && npm run build:electron && electron .\""
+  },
+  "build": {
+    "appId": "com.cullstudio.app",
+    "productName": "CullStudio",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist-electron/**/*",
+      "frontend/dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "backend/dist/cullstudio-backend",
+        "to": "backend"
+      }
+    ],
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.photography",
+      "identity": null
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Graphics"
+    }
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
     "electron": "^35.0.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.7.3",
     "wait-on": "^8.0.2"
+  },
+  "allowScripts": {
+    "electron@35.7.5": true,
+    "electron-winstaller@5.4.0": true
   }
 }

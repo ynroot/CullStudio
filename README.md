@@ -1,0 +1,130 @@
+# CullStudio
+
+CullStudio is a desktop app for reviewing photo shoots and using AI-assisted photo culling. It combines an Electron desktop shell, a React interface, and a local FastAPI/Python backend.
+
+## Features
+
+- Import RAW and common image formats from a folder or selected files.
+- Review photos, compare similar shots, and organize keepers.
+- Use technical and AI-assisted signals such as sharpness, faces, and scene category.
+- Export XMP sidecars or copy/move selected photos.
+- Keep the photo catalog and processing on the local computer.
+
+AI model files may download the first time the app prepares its models. After they are cached, the app can work offline.
+
+## Requirements
+
+For running from source:
+
+- Node.js 22 or newer and npm.
+- Python 3.12 recommended, with pip.
+- Internet access on first use if the AI model files are not already cached.
+
+The AI dependencies (especially PyTorch and MediaPipe) are large. Windows and Linux currently use CPU inference; Apple Silicon Macs can use MPS acceleration.
+
+## Run from source
+
+Clone the repository, open a terminal in the project root, and install the JavaScript dependencies:
+
+```sh
+npm ci
+npm ci --prefix frontend
+```
+
+### macOS and Linux
+
+```sh
+python3 -m venv backend/.venv
+backend/.venv/bin/python -m pip install --upgrade pip
+backend/.venv/bin/python -m pip install -r backend/requirements.txt
+npm run build
+npm start
+```
+
+### Windows PowerShell
+
+```powershell
+py -3.12 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install --upgrade pip
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+npm run build
+npm start
+```
+
+`npm run build` compiles the frontend and Electron code. `npm start` opens the desktop app and starts its local backend. The backend listens on `127.0.0.1:8765`.
+
+## AI models and local data
+
+Use **Pré-carregar IA** in the app to download/load model files before importing a large shoot. Model files and the local database are stored under the current user's `.cullstudio` directory. The first model download requires an internet connection.
+
+Set `CULLSTUDIO_OFFLINE=1` to prevent model downloads; the app then uses its available fallbacks.
+
+## Tests
+
+Run the backend tests with the project's Python environment:
+
+```sh
+# macOS/Linux
+backend/.venv/bin/python -m pytest -q
+```
+
+```powershell
+# Windows
+backend\.venv\Scripts\python.exe -m pytest -q
+```
+
+Run the frontend and Electron build checks with:
+
+```sh
+npm run build
+```
+
+## Build installers
+
+Build each installer on its matching operating system. PyInstaller bundles native Python/AI dependencies, so the backend cannot be cross-compiled from another OS.
+
+Install the backend and packaging dependencies in `backend/.venv`, then run the matching command from the project root:
+
+```sh
+npm ci
+npm ci --prefix frontend
+```
+
+```sh
+# macOS
+backend/.venv/bin/python -m pip install -r backend/requirements.txt -r backend/requirements-build.txt
+npm run release:mac
+```
+
+```powershell
+# Windows PowerShell
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt -r backend\requirements-build.txt
+npm run release:win
+```
+
+```sh
+# Linux
+backend/.venv/bin/python -m pip install -r backend/requirements.txt -r backend/requirements-build.txt
+npm run release:linux
+```
+
+Installers are written to the root `release/` folder:
+
+- macOS: `.dmg` and `.zip`
+- Windows: NSIS `.exe` installer
+- Linux: `.AppImage` and `.deb`
+
+The installers are currently unsigned. macOS Gatekeeper and Windows SmartScreen may show a security warning; code signing is recommended for public distribution. A macOS build only targets the architecture of the build machine unless a separate native build is configured.
+
+The **Open in Lightroom Classic/Capture One** action currently uses macOS-specific app launching; that integration is not yet available on Windows or Linux.
+
+## Publish a GitHub Release
+
+The workflow in `.github/workflows/release.yml` builds the installers on macOS, Windows, and Linux and creates a GitHub Release when a version tag is pushed. After the release setup is committed and the repository has a GitHub remote, push a tag matching the version in `package.json`, for example:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The generated installers are published as release assets; the local `release/` output folder is not committed to Git.

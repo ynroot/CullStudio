@@ -146,7 +146,7 @@ class AlbumSummary(BaseModel):
     name: str
     folder_path: str
     created_at: str
-    status: str  # scanning | analyzing | ready | error
+    status: str  # scanning | analyzing | ready | error | cancelled
     total_photos: int
     analyzed_photos: int
     selected_count: int
