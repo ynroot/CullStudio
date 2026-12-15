@@ -2,6 +2,8 @@
 
 CullStudio is a desktop app for reviewing photo shoots and using AI-assisted photo culling. It combines an Electron desktop shell, a React interface, and a local FastAPI/Python backend.
 
+**Current version:** `1.0.0` (keep this in sync with the root `package.json` version).
+
 ## Features
 
 - Import RAW and common image formats from a folder or selected files.
@@ -150,13 +152,45 @@ The installers are currently unsigned. macOS Gatekeeper and Windows SmartScreen 
 
 The **Open in Lightroom Classic/Capture One** action currently uses macOS-specific app launching; that integration is not yet available on Windows or Linux.
 
-## Publish a GitHub Release
+## Version and releases
 
-The workflow in `.github/workflows/release.yml` builds the installers on macOS, Windows, and Linux and creates a GitHub Release when a version tag is pushed. After the release setup is committed and the repository has a GitHub remote, push a tag matching the version in `package.json`, for example:
+The root `package.json` version is the source of truth for the app version and installer filenames. Use semantic versioning: increment the patch for fixes (`1.0.0` to `1.0.1`), minor for backwards-compatible features (`1.0.0` to `1.1.0`), and major for breaking changes (`1.0.0` to `2.0.0`).
+
+Before each release:
+
+1. Update the version in the root `package.json` and `package-lock.json`, then increment the frontend package version too. For example, to increment both patch versions from the project root, run:
+
+   ```sh
+   npm version patch --no-git-tag-version
+   npm --prefix frontend version patch --no-git-tag-version
+   ```
+
+   Use `minor` or `major` instead of `patch` in both commands when appropriate.
+2. Update the **Current version** line near the top of this README to the same version.
+3. Run the tests and `npm run build`, then commit and push the changes.
+
+### Build an installer locally
+
+Build on the operating system you are targeting (the Python backend contains native dependencies). Install the build requirements as described in [Build installers](#build-installers), then run one of these from the project root:
 
 ```sh
-git tag v1.0.0
-git push origin v1.0.0
+npm run release:mac
+npm run release:linux
 ```
 
-The generated installers are published as release assets; the local `release/` output folder is not committed to Git.
+```powershell
+npm run release:win
+```
+
+The installers are created in `release/`. macOS builds target the architecture of the build machine. The current packages are unsigned; signing/notarization is required to avoid operating-system security warnings for public distribution.
+
+### Publish a GitHub Release
+
+The workflow in `.github/workflows/release.yml` builds macOS, Windows, and Linux installers and publishes them as release assets when a `v*` tag is pushed. Push the version-matched tag after the version update has been committed and pushed:
+
+```sh
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+Replace `v1.0.1` with the version in `package.json`, prefixed with `v`. The tag must point to the commit containing the updated package files and README version. GitHub Actions then builds and publishes the installers; the local `release/` folder is not committed to Git.
