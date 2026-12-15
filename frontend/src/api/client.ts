@@ -14,6 +14,17 @@ import {
 const DEFAULT_API_BASE = "http://127.0.0.1:8765";
 
 let cachedBaseUrl: string | null = null;
+let cachedToken: string | null | undefined = undefined;
+
+export async function getApiToken(): Promise<string | null> {
+  if (cachedToken !== undefined) return cachedToken;
+  try {
+    cachedToken = (await window.cullAPI?.getBackendToken?.()) ?? null;
+  } catch {
+    cachedToken = null;
+  }
+  return cachedToken;
+}
 
 export async function getApiBase(): Promise<string> {
   if (cachedBaseUrl) return cachedBaseUrl;
@@ -33,15 +44,24 @@ export async function getApiBase(): Promise<string> {
 export function resolveMediaUrl(path: string | null | undefined, apiBase: string): string {
   if (!path) return "";
   if (path.startsWith("http://") || path.startsWith("https://")) return path;
-  return `${apiBase}${path}`;
+  const url = `${apiBase}${path}`;
+  // <img> tags cannot send headers, so cached thumbnails carry the
+  // per-launch token as a query parameter (accepted by the backend
+  // only for GET /api/cache/*).
+  if (cachedToken && path.startsWith("/api/cache/")) {
+    return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(cachedToken)}`;
+  }
+  return url;
 }
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const base = await getApiBase();
+  const token = await getApiToken();
   const res = await fetch(`${base}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { "X-CullStudio-Token": token } : {}),
       ...(init?.headers ?? {}),
     },
   });

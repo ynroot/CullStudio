@@ -9,6 +9,7 @@ export interface ResolvedPathsResult {
 export interface CullElectronAPI {
   isElectron: boolean;
   getBackendUrl: () => Promise<string>;
+  getBackendToken: () => Promise<string | null>;
   selectFolder: (title?: string) => Promise<string | null>;
   selectPhotos: (title?: string) => Promise<string[] | null>;
   resolvePaths: (paths: string[]) => Promise<ResolvedPathsResult | null>;
@@ -20,6 +21,7 @@ export interface CullElectronAPI {
 const api: CullElectronAPI = {
   isElectron: true,
   getBackendUrl: () => ipcRenderer.invoke("cull:get-backend-url"),
+  getBackendToken: () => ipcRenderer.invoke("cull:get-backend-token"),
   selectFolder: (title?: string) => ipcRenderer.invoke("cull:select-folder", title),
   selectPhotos: (title?: string) => ipcRenderer.invoke("cull:select-photos", title),
   resolvePaths: (paths: string[]) => ipcRenderer.invoke("cull:resolve-paths", paths),

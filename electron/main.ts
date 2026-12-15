@@ -1,5 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, IpcMainInvokeEvent, nativeTheme, shell } from "electron";
 import { ChildProcess, execFile, spawn } from "child_process";
+import { randomBytes } from "crypto";
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
@@ -10,6 +11,31 @@ const BACKEND_URL = `http://${BACKEND_HOST}:${BACKEND_PORT}`;
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
+// Per-launch secret shared only with the backend process we spawn and with
+// our own renderer (via IPC). Null when reusing a dev backend we did not
+// spawn, which runs without a token by design (developer workflow only).
+let backendToken: string | null = null;
+let isQuitting = false;
+
+const DEV_URL = "http://127.0.0.1:5173";
+
+function isTrustedUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol === "file:") return true;
+    // The Vite dev server is only trusted in unpackaged builds.
+    return !app.isPackaged && url.origin === DEV_URL;
+  } catch {
+    return false;
+  }
+}
+
+function assertTrustedSender(event: IpcMainInvokeEvent): void {
+  const senderUrl = event.senderFrame?.url ?? "";
+  if (!mainWindow || event.sender !== mainWindow.webContents || !isTrustedUrl(senderUrl)) {
+    throw new Error("Blocked IPC call from an untrusted sender.");
+  }
+}
 
 function updateAppIcon(): void {
   const fileName = nativeTheme.shouldUseDarkColors ? "darkMode.png" : "clairMode.png";
@@ -27,10 +53,14 @@ function updateAppIcon(): void {
 
 function checkUrlReady(url: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const req = http.get(url, (res) => {
-      res.resume();
-      resolve((res.statusCode ?? 500) < 500);
-    });
+    const req = http.get(
+      url,
+      backendToken ? { headers: { "X-CullStudio-Token": backendToken } } : {},
+      (res) => {
+        res.resume();
+        resolve((res.statusCode ?? 500) < 500);
+      }
+    );
     req.on("error", () => resolve(false));
     req.setTimeout(800, () => {
       req.destroy();
@@ -41,7 +71,17 @@ function checkUrlReady(url: string): Promise<boolean> {
 
 async function ensureBackendRunning(): Promise<void> {
   const alreadyUp = await checkUrlReady(`${BACKEND_URL}/api/health`);
-  if (alreadyUp) return;
+  if (alreadyUp) {
+    if (app.isPackaged) {
+      // Something we did not start is answering on the backend port.
+      // Refuse to trust it: it could be any local process.
+      throw new Error(
+        `Port ${BACKEND_PORT} is already in use by another process. ` +
+          "Close it and reopen CullStudio."
+      );
+    }
+    return; // Dev workflow: reuse the manually started backend.
+  }
 
   const projectRoot = path.resolve(__dirname, "..");
   let command: string;
@@ -82,18 +122,35 @@ async function ensureBackendRunning(): Promise<void> {
     cwd = backendDir;
   }
 
+  backendToken = randomBytes(32).toString("hex");
   const launch = { error: null as Error | null };
   backendProcess = spawn(command, args, {
     cwd,
     stdio: "pipe",
     windowsHide: true,
-    env: { ...process.env, PYTHONUNBUFFERED: "1" },
+    env: {
+      ...process.env,
+      PYTHONUNBUFFERED: "1",
+      CULLSTUDIO_API_TOKEN: backendToken,
+    },
   });
 
   backendProcess.stdout?.on("data", (d) => process.stdout.write(`[backend] ${d}`));
   backendProcess.stderr?.on("data", (d) => process.stderr.write(`[backend] ${d}`));
   backendProcess.once("error", (error) => {
     launch.error = error;
+  });
+  backendProcess.once("exit", (code) => {
+    const wasRunning = backendProcess !== null;
+    backendProcess = null;
+    backendToken = null;
+    if (wasRunning && !isQuitting && mainWindow) {
+      dialog.showErrorBox(
+        "CullStudio backend stopped",
+        `The local backend exited unexpectedly (code ${code ?? "unknown"}). ` +
+          "Please restart CullStudio."
+      );
+    }
   });
 
   for (let i = 0; i < 60; i++) {
@@ -127,13 +184,20 @@ async function createWindow(): Promise<void> {
       contextIsolation: true,
       nodeIntegration: false,
       webSecurity: true,
+      sandbox: true,
     },
   });
   updateAppIcon();
 
-  const devUrl = "http://127.0.0.1:5173";
-  if (await checkUrlReady(devUrl)) {
-    await mainWindow.loadURL(devUrl);
+  // The renderer must never navigate away or open new windows: it only
+  // ever shows our own UI (packaged files, or the Vite dev server in dev).
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (!isTrustedUrl(url)) event.preventDefault();
+  });
+
+  if (!app.isPackaged && (await checkUrlReady(DEV_URL))) {
+    await mainWindow.loadURL(DEV_URL);
   } else {
     const prodHtml = path.resolve(__dirname, "..", "frontend", "dist", "index.html");
     await mainWindow.loadFile(prodHtml);
@@ -144,7 +208,15 @@ async function createWindow(): Promise<void> {
   });
 }
 
-ipcMain.handle("cull:get-backend-url", () => BACKEND_URL);
+ipcMain.handle("cull:get-backend-url", (event) => {
+  assertTrustedSender(event);
+  return BACKEND_URL;
+});
+
+ipcMain.handle("cull:get-backend-token", (event) => {
+  assertTrustedSender(event);
+  return backendToken;
+});
 
 const PHOTO_EXTENSIONS = [
   "cr2", "cr3", "nef", "nrw", "arw", "sr2", "srf",
@@ -170,7 +242,8 @@ function commonParentDir(paths: string[]): string {
   return joined || path.sep;
 }
 
-ipcMain.handle("cull:select-folder", async (_event, title?: string) => {
+ipcMain.handle("cull:select-folder", async (event, title?: string) => {
+  assertTrustedSender(event);
   const win = mainWindow ?? BrowserWindow.getFocusedWindow();
   const res = await dialog.showOpenDialog(win!, {
     title: title || "Selecionar Pasta de Fotografias",
@@ -180,7 +253,8 @@ ipcMain.handle("cull:select-folder", async (_event, title?: string) => {
   return res.filePaths[0];
 });
 
-ipcMain.handle("cull:select-photos", async (_event, title?: string) => {
+ipcMain.handle("cull:select-photos", async (event, title?: string) => {
+  assertTrustedSender(event);
   const win = mainWindow ?? BrowserWindow.getFocusedWindow();
   const res = await dialog.showOpenDialog(win!, {
     title: title || "Selecionar Fotografias",
@@ -194,8 +268,11 @@ ipcMain.handle("cull:select-photos", async (_event, title?: string) => {
   return res.filePaths;
 });
 
-ipcMain.handle("cull:resolve-paths", async (_event, rawPaths: string[]) => {
-  const valid = (rawPaths || []).filter((p) => typeof p === "string" && p.length > 0 && fs.existsSync(p));
+ipcMain.handle("cull:resolve-paths", async (event, rawPaths: string[]) => {
+  assertTrustedSender(event);
+  const valid = (Array.isArray(rawPaths) ? rawPaths : [])
+    .slice(0, 5000)
+    .filter((p) => typeof p === "string" && p.length > 0 && fs.existsSync(p));
   if (valid.length === 0) return null;
 
   const dirs: string[] = [];
@@ -227,8 +304,9 @@ ipcMain.handle("cull:resolve-paths", async (_event, rawPaths: string[]) => {
   return null;
 });
 
-ipcMain.handle("cull:reveal-in-finder", async (_event, targetPath: string) => {
-  if (fs.existsSync(targetPath)) {
+ipcMain.handle("cull:reveal-in-finder", async (event, targetPath: string) => {
+  assertTrustedSender(event);
+  if (typeof targetPath === "string" && fs.existsSync(targetPath)) {
     const stat = fs.statSync(targetPath);
     if (stat.isDirectory()) {
       await shell.openPath(targetPath);
@@ -238,15 +316,38 @@ ipcMain.handle("cull:reveal-in-finder", async (_event, targetPath: string) => {
   }
 });
 
+// Closed allowlist: the renderer names an app, it never supplies a
+// command or an arbitrary application name.
+const EXTERNAL_APPS: Record<string, string> = {
+  "Adobe Lightroom Classic": "Adobe Lightroom Classic",
+  "Capture One": "Capture One",
+};
+
 ipcMain.handle(
   "cull:open-in-external-app",
-  async (_event, appName: string, paths: string[]) => {
-    if (!paths || paths.length === 0) {
+  async (event, appName: string, paths: string[]) => {
+    assertTrustedSender(event);
+    const allowedApp = EXTERNAL_APPS[appName];
+    if (!allowedApp) {
+      return { ok: false, error: "Aplicação não permitida." };
+    }
+    if (process.platform !== "darwin") {
+      return {
+        ok: false,
+        error: "Abrir no Lightroom/Capture One ainda só está disponível no macOS.",
+      };
+    }
+    if (!Array.isArray(paths) || paths.length === 0) {
       return { ok: false, error: "Nenhum ficheiro selecionado." };
     }
-    const safePaths = paths.filter((p) => fs.existsSync(p)).slice(0, 200);
+    const safePaths = paths
+      .filter((p) => typeof p === "string" && fs.existsSync(p) && fs.statSync(p).isFile())
+      .slice(0, 200);
+    if (safePaths.length === 0) {
+      return { ok: false, error: "Nenhum ficheiro válido selecionado." };
+    }
     return new Promise((resolve) => {
-      execFile("open", ["-a", appName, ...safePaths], (err) => {
+      execFile("open", ["-a", allowedApp, ...safePaths], (err) => {
         if (err) {
           resolve({ ok: false, error: err.message });
         } else {
@@ -257,11 +358,26 @@ ipcMain.handle(
   }
 );
 
-app.whenReady().then(createWindow).catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
-  dialog.showErrorBox("CullStudio could not start", message);
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
   app.quit();
-});
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app
+    .whenReady()
+    .then(createWindow)
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      dialog.showErrorBox("CullStudio could not start", message);
+      app.quit();
+    });
+}
 
 nativeTheme.on("updated", updateAppIcon);
 
@@ -270,10 +386,11 @@ app.on("window-all-closed", () => {
 });
 
 app.on("activate", () => {
-  if (mainWindow === null) createWindow();
+  if (hasSingleInstanceLock && mainWindow === null) createWindow();
 });
 
 app.on("before-quit", () => {
+  isQuitting = true;
   if (backendProcess) {
     backendProcess.kill("SIGTERM");
     backendProcess = null;

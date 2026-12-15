@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -80,13 +83,50 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="CullStudio AI Backend", version="1.0.0", lifespan=lifespan)
 
+# Only our own renderer may call this API: the packaged app (file://,
+# which sends Origin "null") and the Vite dev server. A wildcard here
+# would let any website the user visits talk to the local backend.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[
+        "null",
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-CullStudio-Token"],
 )
+
+
+def _expected_api_token() -> str:
+    """Per-launch token set by Electron when it spawns this backend.
+
+    Empty when the backend is started manually for development, in
+    which case no token is required (developer workflow only).
+    """
+    return os.environ.get("CULLSTUDIO_API_TOKEN", "")
+
+
+def _token_matches(provided: str | None) -> bool:
+    expected = _expected_api_token()
+    if not expected:
+        return True
+    return bool(provided) and secrets.compare_digest(provided, expected)
+
+
+@app.middleware("http")
+async def require_api_token(request: Request, call_next):
+    if request.method == "OPTIONS" or not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    if _token_matches(request.headers.get("x-cullstudio-token")):
+        return await call_next(request)
+    # <img> tags cannot send headers: cached thumbnails may carry the
+    # token as a query parameter, for GET /api/cache/* only.
+    if request.method == "GET" and request.url.path.startswith("/api/cache/"):
+        if _token_matches(request.query_params.get("token")):
+            return await call_next(request)
+    return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
 
 config.CACHE_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/api/cache", StaticFiles(directory=str(config.CACHE_DIR)), name="cache")
@@ -417,6 +457,10 @@ def export_album(album_id: int, req: ExportRequest) -> Dict[str, Any]:
 
 @app.websocket("/ws/albums/{album_id}")
 async def album_websocket(websocket: WebSocket, album_id: int) -> None:
+    provided = websocket.headers.get("x-cullstudio-token") or websocket.query_params.get("token")
+    if not _token_matches(provided):
+        await websocket.close(code=4401)
+        return
     await ws_manager.connect(album_id, websocket)
     try:
         while True:
