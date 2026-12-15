@@ -34,7 +34,7 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
     data_dir = tmp_path / "data"
     monkeypatch.setenv("CULLSTUDIO_OFFLINE", "1")
 
-    from app import config, database
+    from app import config, database, pipeline
 
     monkeypatch.setattr(config, "DATA_DIR", data_dir)
     monkeypatch.setattr(config, "CACHE_DIR", data_dir / "cache")
@@ -167,7 +167,10 @@ def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
         reanalyzed_album = None
         for _ in range(60):
             reanalyzed_album = client.get(f"/api/albums/{album_id}").json()
-            if reanalyzed_album["status"] in ("ready", "error"):
+            if (
+                reanalyzed_album["status"] in ("ready", "error")
+                and not pipeline.is_album_pipeline_active(album_id)
+            ):
                 break
             time.sleep(0.25)
         assert reanalyzed_album is not None

@@ -13,6 +13,7 @@ import {
   Star,
   SunDim,
   Users,
+  X,
 } from "lucide-react";
 import { resolveMediaUrl } from "../api/client";
 import {
@@ -20,6 +21,7 @@ import {
   COLOR_DOT_CLASS,
   ColorLabel,
   FilterState,
+  isRejectedPhoto,
   Photo,
   SortField,
 } from "../types/cull";
@@ -66,9 +68,6 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
     for (const p of photos) {
       map[p.ai_status] = (map[p.ai_status] || 0) + 1;
-      if (["blurry", "closed_eyes", "bad_exposure", "accidental"].includes(p.ai_status)) {
-        map.rejected_any += 1;
-      }
       const category = p.category_correction ?? p.detected_category;
       if (category) {
         categories.add(category);
@@ -76,6 +75,8 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       }
       if (p.lens_model) lenses.add(p.lens_model);
     }
+
+    map.rejected_any = photos.filter(isRejectedPhoto).length;
 
     return {
       map,
@@ -134,6 +135,12 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       label: "Selecionadas (Key)",
       icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />,
       dot: "bg-emerald-400",
+    },
+    {
+      id: "rejected_any",
+      label: "Todas as Rejeitadas",
+      icon: <X className="w-3.5 h-3.5 text-rose-400" />,
+      dot: "bg-rose-400",
     },
     {
       id: "pending",
@@ -233,7 +240,10 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
           <div className="space-y-1">
             {statusItems.map((item) => {
               const active = filters.statusFilter === item.id;
-              const cnt = counts.map[item.id as AIStatus | "all"] ?? 0;
+              const cnt =
+                item.id === "rejected_any"
+                  ? counts.map.rejected_any
+                  : counts.map[item.id as AIStatus | "all"] ?? 0;
               return (
                 <button
                   key={item.id}

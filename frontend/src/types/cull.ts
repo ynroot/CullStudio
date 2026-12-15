@@ -21,6 +21,14 @@ export type UserFlag = "none" | "pick" | "reject";
 export type ColorLabel = "none" | "red" | "yellow" | "green" | "blue" | "purple";
 export type ViewMode = "grid" | "loupe" | "compare";
 export type SortField = "capture" | "score" | "sharpness" | "name";
+export const MAX_COMPARE_PHOTOS = 10;
+export const REJECTED_AI_STATUSES: AIStatus[] = [
+  "duplicate",
+  "blurry",
+  "closed_eyes",
+  "bad_exposure",
+  "accidental",
+];
 
 export interface CullingSettings {
   culling_mode: CullingMode;
@@ -111,6 +119,10 @@ export interface Photo {
   rating: number;
   color_label: ColorLabel;
 }
+
+export const isRejectedPhoto = (
+  photo: Pick<Photo, "ai_status" | "user_flag">
+): boolean => photo.user_flag === "reject" || REJECTED_AI_STATUSES.includes(photo.ai_status);
 
 export interface AlbumSummary {
   id: number;

@@ -6,6 +6,7 @@ import {
   EyeOff,
   Flag,
   Layers,
+  Square,
   Star,
   X,
 } from "lucide-react";
@@ -14,6 +15,7 @@ import {
   COLOR_DOT_CLASS,
   getStatusLabel,
   isAISuggestion,
+  MAX_COMPARE_PHOTOS,
   Photo,
   STATUS_META,
   UserFlag,
@@ -27,10 +29,14 @@ interface GridViewProps {
   thumbSize: number;
   collapseStacks: boolean;
   expandedStacks: Set<number>;
+  compareSelectionIds: number[];
   onSelectPhoto: (photoId: number) => void;
   onDoubleClickPhoto: (photoId: number) => void;
   onToggleStack: (stackId: number) => void;
   onCompareStack: (photo: Photo) => void;
+  onToggleCompareSelection: (photoId: number) => void;
+  onCompareSelected: () => void;
+  onClearCompareSelection: () => void;
   onSetFlag: (photoId: number, flag: UserFlag) => void;
 }
 
@@ -41,10 +47,14 @@ export const GridView: React.FC<GridViewProps> = ({
   thumbSize,
   collapseStacks,
   expandedStacks,
+  compareSelectionIds,
   onSelectPhoto,
   onDoubleClickPhoto,
   onToggleStack,
   onCompareStack,
+  onToggleCompareSelection,
+  onCompareSelected,
+  onClearCompareSelection,
   onSetFlag,
 }) => {
   const { t } = useI18n();
@@ -86,6 +96,32 @@ export const GridView: React.FC<GridViewProps> = ({
 
   return (
     <div className="flex-1 overflow-y-auto p-4 bg-[#0b0d12]">
+      <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-[#11141c]/95 px-3 py-2 backdrop-blur">
+        <span className="text-xs text-zinc-300">
+          {t("Fotos para comparar: {count}/{max}", {
+            count: compareSelectionIds.length,
+            max: MAX_COMPARE_PHOTOS,
+          })}
+        </span>
+        <div className="flex items-center gap-2">
+          {compareSelectionIds.length > 0 && (
+            <button
+              onClick={onClearCompareSelection}
+              className="rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            >
+              {t("Limpar seleção")}
+            </button>
+          )}
+          <button
+            onClick={onCompareSelected}
+            disabled={compareSelectionIds.length < 2}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-[11px] font-semibold text-zinc-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Columns2 className="h-3.5 w-3.5" />
+            {t("Comparar selecionadas")}
+          </button>
+        </div>
+      </div>
       <div
         className="grid gap-3.5"
         style={{
@@ -94,6 +130,8 @@ export const GridView: React.FC<GridViewProps> = ({
       >
         {displayPhotos.map((photo) => {
           const isSelected = photo.id === selectedId;
+          const isCompareSelected = compareSelectionIds.includes(photo.id);
+          const isCompareSelectionFull = compareSelectionIds.length >= MAX_COMPARE_PHOTOS;
           const meta = STATUS_META[photo.ai_status] || STATUS_META.pending;
           const suggestion = isAISuggestion(photo.decision_details.ai_suggestion)
             ? STATUS_META[photo.decision_details.ai_suggestion]
@@ -110,6 +148,8 @@ export const GridView: React.FC<GridViewProps> = ({
               className={`group relative rounded-xl overflow-hidden bg-[#141822] border-2 transition cursor-pointer select-none ${
                 isSelected
                   ? "border-emerald-400 ring-2 ring-emerald-400/30"
+                  : isCompareSelected
+                  ? "border-sky-400 ring-2 ring-sky-400/30"
                   : photo.ai_status === "selected" || photo.user_flag === "pick"
                   ? "border-emerald-500/40 hover:border-emerald-400/80"
                   : photo.user_flag === "reject"
@@ -161,6 +201,35 @@ export const GridView: React.FC<GridViewProps> = ({
 
                 {/* Top-right Stack Badge + Score */}
                 <div className="absolute top-2 right-2 flex items-center gap-1">
+                  <button
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onToggleCompareSelection(photo.id);
+                    }}
+                    disabled={!isCompareSelected && isCompareSelectionFull}
+                    className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[10px] font-semibold backdrop-blur-md transition disabled:cursor-not-allowed disabled:opacity-35 ${
+                      isCompareSelected
+                        ? "border-sky-300 bg-sky-400 text-zinc-950"
+                        : "border-zinc-600 bg-black/70 text-zinc-100 hover:border-sky-400 hover:text-sky-200"
+                    }`}
+                    aria-label={t(
+                      isCompareSelectionFull && !isCompareSelected
+                        ? "Limite de 10 fotos para comparação"
+                        : isCompareSelected
+                        ? "Remover da seleção para comparar"
+                        : "Selecionar para comparar"
+                    )}
+                    title={t(
+                      isCompareSelectionFull && !isCompareSelected
+                        ? "Limite de 10 fotos para comparação"
+                        : isCompareSelected
+                        ? "Remover da seleção para comparar"
+                        : "Selecionar para comparar"
+                    )}
+                  >
+                    {isCompareSelected ? <Check className="h-3 w-3" /> : <Square className="h-3 w-3" />}
+                    {isCompareSelected ? compareSelectionIds.indexOf(photo.id) + 1 : ""}
+                  </button>
                   {isStacked && photo.stack_id && (
                     <button
                       onClick={(e) => {

@@ -7,6 +7,8 @@ import {
   ColorLabel,
   CullingSettings,
   FilterState,
+  isRejectedPhoto,
+  MAX_COMPARE_PHOTOS,
   Photo,
   SceneCategory,
   UserFlag,
@@ -53,6 +55,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   const [thumbSize, setThumbSize] = useState(215);
   const [eyeZoomActive, setEyeZoomActive] = useState(false);
   const [compareIds, setCompareIds] = useState<number[]>([]);
+  const [compareSelectionIds, setCompareSelectionIds] = useState<number[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
@@ -123,9 +126,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     const q = filters.searchQuery.trim().toLowerCase();
     const list = photos.filter((p) => {
       if (filters.statusFilter === "rejected_any") {
-        if (!["blurry", "closed_eyes", "bad_exposure", "accidental"].includes(p.ai_status)) {
-          return false;
-        }
+        if (!isRejectedPhoto(p)) return false;
       } else if (filters.statusFilter !== "all" && p.ai_status !== filters.statusFilter) {
         return false;
       }
@@ -198,7 +199,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
       if (photo.stack_id && photo.stack_size > 1) {
         ids = photos
           .filter((p) => p.stack_id === photo.stack_id)
-          .slice(0, 4)
+          .slice(0, MAX_COMPARE_PHOTOS)
           .map((p) => p.id);
       } else {
         const idx = filteredPhotos.findIndex((p) => p.id === photo.id);
@@ -214,6 +215,22 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     },
     [photos, filteredPhotos]
   );
+
+  const toggleCompareSelection = useCallback((photoId: number) => {
+    setCompareSelectionIds((previous) => {
+      if (previous.includes(photoId)) {
+        return previous.filter((id) => id !== photoId);
+      }
+      if (previous.length >= MAX_COMPARE_PHOTOS) return previous;
+      return [...previous, photoId];
+    });
+  }, []);
+
+  const compareSelectedPhotos = useCallback(() => {
+    if (compareSelectionIds.length < 2) return;
+    setCompareIds(compareSelectionIds.slice(0, MAX_COMPARE_PHOTOS));
+    setViewMode("compare");
+  }, [compareSelectionIds]);
 
   const navigate = useCallback(
     (delta: number) => {
@@ -368,6 +385,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
               thumbSize={thumbSize}
               collapseStacks={collapseStacks}
               expandedStacks={expandedStacks}
+              compareSelectionIds={compareSelectionIds}
               onSelectPhoto={setSelectedId}
               onDoubleClickPhoto={(pid) => {
                 setSelectedId(pid);
@@ -375,6 +393,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
               }}
               onToggleStack={toggleStack}
               onCompareStack={openCompareForPhoto}
+              onToggleCompareSelection={toggleCompareSelection}
+              onCompareSelected={compareSelectedPhotos}
+              onClearCompareSelection={() => setCompareSelectionIds([])}
               onSetFlag={(pid, flag) => updatePhotoPatch(pid, { user_flag: flag })}
             />
           )}

@@ -30,18 +30,21 @@ export const CompareView: React.FC<CompareViewProps> = ({
   if (candidates.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center text-sm text-zinc-500">
-        {t("Seleciona um stack ou 2–4 fotos para comparar lado a lado.")}
+        {t("Seleciona um stack ou 2–10 fotos para comparar lado a lado.")}
       </div>
     );
   }
 
   const bestScore = Math.max(...candidates.map((c) => c.overall_score));
 
+  const manyCandidates = candidates.length > 4;
   const colsClass =
     candidates.length <= 2
       ? "grid-cols-2"
       : candidates.length === 3
       ? "grid-cols-3"
+      : manyCandidates
+      ? ""
       : "grid-cols-2 grid-rows-2";
 
   return (
@@ -90,10 +93,21 @@ export const CompareView: React.FC<CompareViewProps> = ({
       <div
         className={`flex-1 grid ${colsClass} gap-2 p-2 overflow-hidden`}
         onWheel={(e) => {
+          if (manyCandidates && !e.ctrlKey && !e.metaKey) return;
           e.preventDefault();
           const delta = e.deltaY < 0 ? 0.25 : -0.25;
           setSyncZoom((z) => Math.max(1, Math.min(4.5, Number((z + delta).toFixed(2)))));
         }}
+        style={
+          manyCandidates
+            ? {
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
+                gridAutoRows: "minmax(240px, 38vh)",
+                minHeight: 0,
+                overflowY: "auto",
+              }
+            : undefined
+        }
         onMouseDown={(e) => {
           if (syncZoom <= 1) return;
           setDragging(true);
@@ -106,7 +120,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
         onMouseUp={() => setDragging(false)}
         onMouseLeave={() => setDragging(false)}
       >
-        {candidates.slice(0, 4).map((photo) => {
+        {candidates.map((photo) => {
           const isWinner = photo.overall_score === bestScore && photo.analyzed;
           const isActive = photo.id === selectedId;
           const meta = STATUS_META[photo.ai_status] || STATUS_META.pending;

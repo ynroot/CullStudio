@@ -6,6 +6,7 @@ CullStudio is a desktop app for reviewing photo shoots and using AI-assisted pho
 
 - Import RAW and common image formats from a folder or selected files.
 - Review photos, compare similar shots, and organize keepers.
+- Filter all rejected photos (duplicates, AI rejects, and manual rejects), select up to 10 photos for synchronized comparison, and remove individual photos from the comparison.
 - Browse detected scene categories and step through detected face crops to their photos. Face identity grouping is not implemented yet.
 - Use technical and AI-assisted signals such as sharpness, faces, and scene category.
 - In AI-Assisted mode, CullStudio shows keeper/reject recommendations while leaving every final decision for the photographer.
