@@ -1,0 +1,38 @@
+import { contextBridge, ipcRenderer, webUtils } from "electron";
+
+export interface ResolvedPathsResult {
+  folderPath: string;
+  selectedFiles: string[];
+  isFileSelection: boolean;
+}
+
+export interface CullElectronAPI {
+  isElectron: boolean;
+  getBackendUrl: () => Promise<string>;
+  selectFolder: (title?: string) => Promise<string | null>;
+  selectPhotos: (title?: string) => Promise<string[] | null>;
+  resolvePaths: (paths: string[]) => Promise<ResolvedPathsResult | null>;
+  getPathForFile: (file: File) => string;
+  revealInFinder: (targetPath: string) => Promise<void>;
+  openInExternalApp: (appName: string, paths: string[]) => Promise<{ ok: boolean; error?: string }>;
+}
+
+const api: CullElectronAPI = {
+  isElectron: true,
+  getBackendUrl: () => ipcRenderer.invoke("cull:get-backend-url"),
+  selectFolder: (title?: string) => ipcRenderer.invoke("cull:select-folder", title),
+  selectPhotos: (title?: string) => ipcRenderer.invoke("cull:select-photos", title),
+  resolvePaths: (paths: string[]) => ipcRenderer.invoke("cull:resolve-paths", paths),
+  getPathForFile: (file: File) => {
+    try {
+      return webUtils.getPathForFile(file) || "";
+    } catch {
+      return "";
+    }
+  },
+  revealInFinder: (targetPath: string) => ipcRenderer.invoke("cull:reveal-in-finder", targetPath),
+  openInExternalApp: (appName: string, paths: string[]) =>
+    ipcRenderer.invoke("cull:open-in-external-app", appName, paths),
+};
+
+contextBridge.exposeInMainWorld("cullAPI", api);

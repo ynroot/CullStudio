@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import torch
+
+from .. import config
+
+logger = logging.getLogger(__name__)
+
+_lock = threading.Lock()
+_clip_bundle: Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], str]] = None
+_clip_attempted = False
+_face_landmarker_path: Optional[Path] = None
+_face_attempted = False
+
+SCENE_PROMPTS: List[Tuple[str, str]] = [
+    ("portrait", "a close-up or medium portrait photograph of a person or couple"),
+    ("wedding_event", "a wedding, party, ceremony, or group of people at an event"),
+    ("landscape", "a wide landscape, nature scenery, mountain, ocean, city skyline, or architecture photograph without close-up people"),
+    ("sports_action", "an action, sports, wildlife, or fast moving subject photograph"),
+    ("product", "a still life, food, product, ring, detail, or indoor object photograph"),
+    ("accidental", "an accidental blurry photo of the floor, ground, pocket, or lens cap"),
+]
+
+
+def ensure_face_landmarker_model() -> Optional[Path]:
+    global _face_landmarker_path, _face_attempted
+    if _face_landmarker_path and _face_landmarker_path.exists():
+        return _face_landmarker_path
+    with _lock:
+        if _face_landmarker_path and _face_landmarker_path.exists():
+            return _face_landmarker_path
+        target = config.FACE_LANDMARKER_PATH
+        if target.exists() and target.stat().st_size > 100_000:
+            _face_landmarker_path = target
+            return target
+        if _face_attempted:
+            return None
+        _face_attempted = True
+        if os.environ.get("CULLSTUDIO_OFFLINE") == "1":
+            return None
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".tmp")
+            urllib.request.urlretrieve(config.FACE_LANDMARKER_URL, str(tmp))
+            tmp.replace(target)
+            _face_landmarker_path = target
+            logger.info("Downloaded MediaPipe FaceLandmarker model to %s", target)
+            return target
+        except Exception as exc:
+            logger.warning("Could not download FaceLandmarker model (%s); using OpenCV fallback.", exc)
+            return None
+
+
+def get_clip_bundle() -> Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], str]]:
+    """Returns (model, preprocess, tokenizer, text_features, labels, device) or None."""
+    global _clip_bundle, _clip_attempted
+    if _clip_bundle is not None:
+        return _clip_bundle
+    with _lock:
+        if _clip_bundle is not None:
+            return _clip_bundle
+        if _clip_attempted:
+            return None
+        _clip_attempted = True
+        if os.environ.get("CULLSTUDIO_OFFLINE") == "1":
+            return None
+        try:
+            import open_clip
+
+            device = "mps" if torch.backends.mps.is_available() else "cpu"
+            model, _, preprocess = open_clip.create_model_and_transforms(
+                config.CLIP_MODEL_NAME,
+                pretrained=config.CLIP_PRETRAINED,
+                device=device,
+            )
+            model.eval()
+            tokenizer = open_clip.get_tokenizer(config.CLIP_MODEL_NAME)
+            labels = [lbl for lbl, _ in SCENE_PROMPTS]
+            texts = [prompt for _, prompt in SCENE_PROMPTS]
+            with torch.no_grad():
+                tokens = tokenizer(texts).to(device)
+                text_features = model.encode_text(tokens)
+                text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+            _clip_bundle = (model, preprocess, tokenizer, text_features, labels, device)
+            logger.info("Loaded OpenCLIP %s (%s) on %s", config.CLIP_MODEL_NAME, config.CLIP_PRETRAINED, device)
+            return _clip_bundle
+        except Exception as exc:
+            logger.warning("Could not load OpenCLIP (%s); using local visual embedding fallback.", exc)
+            return None
+
+
+def get_ai_runtime_status() -> Dict[str, Any]:
+    return {
+        "mps_available": bool(torch.backends.mps.is_available()),
+        "face_landmarker_cached": config.FACE_LANDMARKER_PATH.exists(),
+        "clip_loaded": _clip_bundle is not None,
+        "clip_model": f"{config.CLIP_MODEL_NAME}/{config.CLIP_PRETRAINED}",
+    }

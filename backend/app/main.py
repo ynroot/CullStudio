@@ -1,0 +1,309 @@
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Dict, List, Set
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from . import config, database, pipeline
+from .ai.model_manager import (
+    ensure_face_landmarker_model,
+    get_ai_runtime_status,
+    get_clip_bundle,
+)
+from .models_schema import (
+    AlbumSummary,
+    BatchUpdatePhotosRequest,
+    BrowseFolderEntry,
+    BrowseFoldersResponse,
+    CreateAlbumRequest,
+    CullingSettings,
+    ExportRequest,
+    InspectFolderRequest,
+    InspectFolderResponse,
+    PhotoOut,
+)
+from .raw_loader import (
+    inspect_folder_contents,
+    normalize_folder_input,
+    scan_folder,
+    scan_selected_files,
+)
+from .xmp_exporter import export_photos
+
+
+class ConnectionManager:
+    def __init__(self) -> None:
+        self._rooms: Dict[int, Set[WebSocket]] = {}
+
+    async def connect(self, album_id: int, ws: WebSocket) -> None:
+        await ws.accept()
+        self._rooms.setdefault(album_id, set()).add(ws)
+
+    def disconnect(self, album_id: int, ws: WebSocket) -> None:
+        room = self._rooms.get(album_id)
+        if room and ws in room:
+            room.remove(ws)
+
+    async def broadcast(self, album_id: int, payload: Dict[str, Any]) -> None:
+        room = list(self._rooms.get(album_id, ()))
+        for ws in room:
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                self.disconnect(album_id, ws)
+
+
+ws_manager = ConnectionManager()
+_main_loop: asyncio.AbstractEventLoop | None = None
+
+
+def _threadsafe_broadcast(album_id: int, payload: Dict[str, Any]) -> None:
+    if _main_loop and _main_loop.is_running():
+        asyncio.run_coroutine_threadsafe(ws_manager.broadcast(album_id, payload), _main_loop)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global _main_loop
+    database.init_db()
+    _main_loop = asyncio.get_running_loop()
+    pipeline.set_ws_broadcaster(_threadsafe_broadcast)
+    yield
+
+
+app = FastAPI(title="CullStudio AI Backend", version="1.0.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+config.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/api/cache", StaticFiles(directory=str(config.CACHE_DIR)), name="cache")
+
+
+@app.get("/api/health")
+def health() -> Dict[str, Any]:
+    return {
+        "ok": True,
+        "ai": get_ai_runtime_status(),
+    }
+
+
+@app.get("/api/presets")
+def get_presets() -> Dict[str, Any]:
+    return {
+        "aggressiveness": config.AGGRESSIVENESS_PRESETS,
+        "category_weights": config.SCENE_CATEGORY_WEIGHTS,
+    }
+
+
+@app.post("/api/models/warmup")
+def warmup_models() -> Dict[str, Any]:
+    ensure_face_landmarker_model()
+    get_clip_bundle()
+    return {"ok": True, "ai": get_ai_runtime_status()}
+
+
+@app.post("/api/folders/inspect", response_model=InspectFolderResponse)
+def inspect_folder(req: InspectFolderRequest) -> InspectFolderResponse:
+    data = inspect_folder_contents(
+        raw_path=req.folder_path,
+        include_subfolders=req.include_subfolders,
+        selected_files=req.selected_files,
+    )
+    return InspectFolderResponse(**data)
+
+
+@app.get("/api/folders/browse", response_model=BrowseFoldersResponse)
+def browse_folders(path: str = "") -> BrowseFoldersResponse:
+    home = Path.home()
+    quick_candidates = [
+        ("Fotografias (Pictures)", home / "Pictures"),
+        ("Ambiente de Trabalho (Desktop)", home / "Desktop"),
+        ("Transferências (Downloads)", home / "Downloads"),
+        ("Pasta Pessoal (Home)", home),
+    ]
+    quick_roots: List[BrowseFolderEntry] = []
+    for label, qp in quick_candidates:
+        if qp.exists() and qp.is_dir():
+            quick_roots.append(BrowseFolderEntry(name=label, path=str(qp), photo_count=0))
+
+    target = normalize_folder_input(path) if path.strip() else (home / "Pictures")
+    if not target.exists() or not target.is_dir():
+        target = home if home.exists() and home.is_dir() else Path("/")
+
+    directories: List[BrowseFolderEntry] = []
+    try:
+        entries = sorted(target.iterdir(), key=lambda p: p.name.lower())
+        for p in entries:
+            if p.name.startswith("."):
+                continue
+            if not p.is_dir():
+                continue
+            photo_cnt = 0
+            try:
+                for child in p.iterdir():
+                    if child.is_file() and child.suffix.lower() in config.SUPPORTED_EXTENSIONS:
+                        photo_cnt += 1
+            except PermissionError:
+                pass
+            directories.append(BrowseFolderEntry(name=p.name, path=str(p), photo_count=photo_cnt))
+    except PermissionError:
+        pass
+
+    parent = str(target.parent) if target.parent != target else None
+    return BrowseFoldersResponse(
+        current_path=str(target),
+        parent_path=parent,
+        quick_roots=quick_roots,
+        directories=directories,
+    )
+
+
+@app.get("/api/albums", response_model=List[AlbumSummary])
+def list_albums() -> List[AlbumSummary]:
+    return database.list_albums()
+
+
+@app.post("/api/albums", response_model=AlbumSummary)
+def create_album(req: CreateAlbumRequest) -> AlbumSummary:
+    selected_files = [str(normalize_folder_input(f)) for f in (req.selected_files or []) if f.strip()]
+    folder = normalize_folder_input(req.folder_path)
+
+    # If the user passed a single photo path instead of a folder, resolve its parent + select that photo
+    if not selected_files and folder.exists() and folder.is_file():
+        if folder.suffix.lower() not in config.SUPPORTED_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"O ficheiro selecionado não é uma fotografia compatível: {folder.name}",
+            )
+        selected_files = [str(folder)]
+        folder = folder.parent
+
+    if selected_files:
+        scanned_preview = scan_selected_files(
+            selected_files, group_raw_jpeg_pairs=req.settings.group_raw_jpeg_pairs
+        )
+        if not scanned_preview:
+            raise HTTPException(
+                status_code=400,
+                detail="Nenhuma fotografia compatível encontrada nos ficheiros selecionados.",
+            )
+        if not folder.exists() or not folder.is_dir():
+            folder = Path(scanned_preview[0]["file_path"]).parent
+    else:
+        if not folder.exists() or not folder.is_dir():
+            raise HTTPException(
+                status_code=400,
+                detail=f"Pasta não encontrada: {req.folder_path}. Usa o botão 'Escolher Pasta' ou verifica a barra '/' inicial.",
+            )
+        scanned_preview = scan_folder(
+            folder,
+            include_subfolders=req.include_subfolders,
+            group_raw_jpeg_pairs=req.settings.group_raw_jpeg_pairs,
+        )
+        if not scanned_preview:
+            hint = (
+                " (experimenta ativar 'Incluir subpastas')"
+                if not req.include_subfolders
+                else ""
+            )
+            raise HTTPException(
+                status_code=400,
+                detail=f"Nenhuma fotografia compatível (RAW/JPEG/HEIC/PNG) encontrada em {folder}{hint}.",
+            )
+
+    name = (req.name or "").strip() or folder.name or "Álbum"
+    album_id = database.create_album(name=name, folder_path=str(folder), settings=req.settings)
+    pipeline.start_album_pipeline_background(
+        album_id=album_id,
+        folder_path=str(folder),
+        include_subfolders=req.include_subfolders,
+        settings=req.settings,
+        selected_files=selected_files or None,
+    )
+    album = database.get_album(album_id)
+    assert album is not None
+    return album
+
+
+@app.get("/api/albums/{album_id}", response_model=AlbumSummary)
+def get_album(album_id: int) -> AlbumSummary:
+    album = database.get_album(album_id)
+    if not album:
+        raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    return album
+
+
+@app.delete("/api/albums/{album_id}")
+def delete_album(album_id: int) -> Dict[str, bool]:
+    album = database.get_album(album_id)
+    if not album:
+        raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    database.delete_album(album_id)
+    return {"ok": True}
+
+
+@app.get("/api/albums/{album_id}/photos", response_model=List[PhotoOut])
+def get_album_photos(album_id: int) -> List[PhotoOut]:
+    album = database.get_album(album_id)
+    if not album:
+        raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    return database.get_album_photos(album_id)
+
+
+@app.post("/api/albums/{album_id}/recull", response_model=AlbumSummary)
+def recull_album(album_id: int, settings: CullingSettings) -> AlbumSummary:
+    album = database.get_album(album_id)
+    if not album:
+        raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    pipeline.recompute_album_cull(album_id, settings)
+    updated = database.get_album(album_id)
+    assert updated is not None
+    return updated
+
+
+@app.patch("/api/albums/{album_id}/photos/batch")
+def batch_update_album_photos(album_id: int, req: BatchUpdatePhotosRequest) -> Dict[str, Any]:
+    album = database.get_album(album_id)
+    if not album:
+        raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    updated = database.batch_update_photos(
+        photo_ids=req.photo_ids,
+        rating=req.rating,
+        color_label=req.color_label,
+        user_flag=req.user_flag,
+        ai_status=req.ai_status,
+    )
+    return {"ok": True, "updated": updated}
+
+
+@app.post("/api/albums/{album_id}/export")
+def export_album(album_id: int, req: ExportRequest) -> Dict[str, Any]:
+    album = database.get_album(album_id)
+    if not album:
+        raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    photos = database.get_album_photos(album_id)
+    try:
+        return export_photos(photos, req)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.websocket("/ws/albums/{album_id}")
+async def album_websocket(websocket: WebSocket, album_id: int) -> None:
+    await ws_manager.connect(album_id, websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(album_id, websocket)

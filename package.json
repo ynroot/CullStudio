@@ -1,0 +1,22 @@
+{
+  "name": "cullstudio",
+  "version": "1.0.0",
+  "description": "AI-powered offline photo culling desktop application (Aftershoot-grade workflow)",
+  "main": "dist-electron/main.js",
+  "private": true,
+  "scripts": {
+    "dev:backend": "cd backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8765 --reload",
+    "dev:frontend": "cd frontend && npm run dev",
+    "build:electron": "tsc -p electron/tsconfig.json",
+    "build:frontend": "cd frontend && npm run build",
+    "build": "npm run build:frontend && npm run build:electron",
+    "start": "npm run build:electron && electron .",
+    "dev": "concurrently -k -n backend,frontend,electron -c blue,green,magenta \"npm run dev:backend\" \"npm run dev:frontend\" \"wait-on http://127.0.0.1:5173 http://127.0.0.1:8765/api/health && npm run build:electron && electron .\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "electron": "^35.0.0",
+    "typescript": "^5.7.3",
+    "wait-on": "^8.0.2"
+  }
+}

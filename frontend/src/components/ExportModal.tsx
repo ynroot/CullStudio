@@ -1,0 +1,259 @@
+import React, { useState } from "react";
+import { CheckCircle2, Copy, Download, ExternalLink, FileCode2, FolderInput, FolderOpen, X } from "lucide-react";
+import { api } from "../api/client";
+import { AlbumSummary } from "../types/cull";
+
+interface ExportModalProps {
+  album: AlbumSummary;
+  selectedCount: number;
+  onClose: () => void;
+}
+
+export const ExportModal: React.FC<ExportModalProps> = ({
+  album,
+  selectedCount,
+  onClose,
+}) => {
+  const [mode, setMode] = useState<"xmp_sidecar" | "copy_selected" | "move_selected">("xmp_sidecar");
+  const [filterScope, setFilterScope] = useState<"selected_or_picked" | "rating_gte_1">("selected_or_picked");
+  const [destFolder, setDestFolder] = useState("");
+  const [includePairedRaw, setIncludePairedRaw] = useState(true);
+  const [writeXmpForAll, setWriteXmpForAll] = useState(true);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    selected_count: number;
+    xmp_written: number;
+    files_transferred: number;
+    exported_paths: string[];
+  } | null>(null);
+
+  const pickDest = async () => {
+    if (window.cullAPI?.selectFolder) {
+      const p = await window.cullAPI.selectFolder("Escolher Pasta de Destino");
+      if (p) setDestFolder(p);
+    }
+  };
+
+  const handleExport = async () => {
+    setRunning(true);
+    setError(null);
+    try {
+      const res = await api.exportAlbum(album.id, {
+        mode,
+        destination_folder: mode === "xmp_sidecar" ? undefined : destFolder.trim(),
+        include_paired_raw: includePairedRaw,
+        filter_scope: filterScope,
+        write_xmp_for_all: writeXmpForAll,
+      });
+      setResult(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao exportar.");
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const openInApp = async (appName: string) => {
+    if (!result || result.exported_paths.length === 0) return;
+    await window.cullAPI?.openInExternalApp(appName, result.exported_paths);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+      <div className="w-full max-w-xl rounded-2xl border border-zinc-800 bg-[#141720] shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800">
+          <div className="flex items-center gap-2">
+            <Download className="w-5 h-5 text-emerald-400" />
+            <h2 className="text-base font-semibold text-zinc-100">
+              Exportar Culling & Metadados XMP
+            </h2>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-5 text-sm">
+          <div>
+            <label className="block text-[11px] uppercase tracking-wider text-zinc-400 mb-2">
+              Ação de Exportação
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                {
+                  id: "xmp_sidecar" as const,
+                  title: "Gravar XMP",
+                  desc: "Para Lightroom / Capture One na pasta original",
+                  icon: FileCode2,
+                },
+                {
+                  id: "copy_selected" as const,
+                  title: "Copiar Selecionadas",
+                  desc: "Copia keepers + XMP para nova pasta",
+                  icon: Copy,
+                },
+                {
+                  id: "move_selected" as const,
+                  title: "Mover Selecionadas",
+                  desc: "Move keepers + XMP para pasta final",
+                  icon: FolderInput,
+                },
+              ].map((opt) => {
+                const Icon = opt.icon;
+                const active = mode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setMode(opt.id)}
+                    className={`text-left rounded-xl p-3 border transition ${
+                      active
+                        ? "border-emerald-500 bg-emerald-500/10"
+                        : "border-zinc-800 bg-[#0d0f14] hover:border-zinc-700"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 text-emerald-400 mb-1.5" />
+                    <div className="text-xs font-semibold text-zinc-100">{opt.title}</div>
+                    <div className="text-[11px] text-zinc-400 mt-0.5 leading-snug">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {mode !== "xmp_sidecar" && (
+            <div>
+              <label className="block text-[11px] uppercase tracking-wider text-zinc-400 mb-1.5">
+                Pasta de Destino
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={destFolder}
+                  onChange={(e) => setDestFolder(e.target.value)}
+                  placeholder="/Users/teu-utilizador/Pictures/Selecionadas"
+                  className="flex-1 rounded-xl border border-zinc-700 bg-[#0d0f14] px-3 py-2 text-xs text-zinc-100"
+                />
+                {window.cullAPI?.isElectron && (
+                  <button
+                    type="button"
+                    onClick={pickDest}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 px-3 py-2 text-xs font-medium text-zinc-100"
+                  >
+                    <FolderOpen className="w-4 h-4 text-emerald-400" />
+                    Procurar
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-[11px] uppercase tracking-wider text-zinc-400 mb-1.5">
+              Quais fotos incluir?
+            </label>
+            <select
+              value={filterScope}
+              onChange={(e) =>
+                setFilterScope(e.target.value as "selected_or_picked" | "rating_gte_1")
+              }
+              className="w-full rounded-xl border border-zinc-700 bg-[#0d0f14] px-3 py-2 text-xs text-zinc-100"
+            >
+              <option value="selected_or_picked">
+                Selecionadas IA + Picks Manuais ({selectedCount} fotos)
+              </option>
+              <option value="rating_gte_1">Apenas fotos com ≥ 1 Estrela</option>
+            </select>
+          </div>
+
+          <div className="space-y-2 text-xs text-zinc-300">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={writeXmpForAll}
+                onChange={(e) => setWriteXmpForAll(e.target.checked)}
+                className="rounded border-zinc-700 bg-zinc-900 text-emerald-500"
+              />
+              Gravar etiquetas XMP para todo o álbum (Verde = Selecionada, Amarelo = Duplicado, Vermelho = Rejeitada)
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includePairedRaw}
+                onChange={(e) => setIncludePairedRaw(e.target.checked)}
+                className="rounded border-zinc-700 bg-zinc-900 text-emerald-500"
+              />
+              Incluir ficheiros RAW emparelhados (RAW+JPEG)
+            </label>
+          </div>
+
+          {error && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-300">
+              {error}
+            </div>
+          )}
+
+          {result && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-2.5 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-emerald-300">
+                <CheckCircle2 className="w-4 h-4" />
+                Exportação concluída com sucesso!
+              </div>
+              <div className="text-zinc-200">
+                {result.selected_count} selecionadas · {result.xmp_written} sidecars `.xmp` gravados
+                {result.files_transferred > 0 && ` · ${result.files_transferred} ficheiros transferidos`}
+              </div>
+              {window.cullAPI?.isElectron && result.exported_paths.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    onClick={() => openInApp("Adobe Lightroom Classic")}
+                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-100"
+                  >
+                    <ExternalLink className="w-3 h-3 text-sky-400" />
+                    Abrir no Lightroom Classic
+                  </button>
+                  <button
+                    onClick={() => openInApp("Capture One")}
+                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-100"
+                  >
+                    <ExternalLink className="w-3 h-3 text-amber-400" />
+                    Abrir no Capture One
+                  </button>
+                  <button
+                    onClick={() =>
+                      window.cullAPI?.revealInFinder(destFolder || result.exported_paths[0])
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-100"
+                  >
+                    <FolderOpen className="w-3 h-3 text-emerald-400" />
+                    Abrir no Finder
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-zinc-800 bg-[#11141c]">
+          <button
+            onClick={onClose}
+            className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+          >
+            Fechar
+          </button>
+          <button
+            onClick={handleExport}
+            disabled={running}
+            className="rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 px-5 py-2 text-xs font-semibold text-zinc-950 transition"
+          >
+            {running ? "A exportar..." : "Executar Exportação"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

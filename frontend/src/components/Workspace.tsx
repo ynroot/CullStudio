@@ -1,0 +1,382 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, getApiBase } from "../api/client";
+import { SocketProgressEvent, useAlbumSocket } from "../hooks/useAlbumSocket";
+import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
+import {
+  AlbumSummary,
+  ColorLabel,
+  CullingSettings,
+  FilterState,
+  Photo,
+  UserFlag,
+  ViewMode,
+} from "../types/cull";
+import { CompareView } from "./CompareView";
+import { CullingSettingsModal } from "./CullingSettingsModal";
+import { ExportModal } from "./ExportModal";
+import { Filmstrip } from "./Filmstrip";
+import { FilterSidebar } from "./FilterSidebar";
+import { GridView } from "./GridView";
+import { InspectorPanel } from "./InspectorPanel";
+import { LoupeView } from "./LoupeView";
+import { TopToolbar } from "./TopToolbar";
+
+interface WorkspaceProps {
+  albumId: number;
+  onBack: () => void;
+}
+
+const DEFAULT_FILTERS: FilterState = {
+  statusFilter: "all",
+  flagFilter: "all",
+  minRating: 0,
+  colorFilter: "all",
+  categoryFilter: "all",
+  lensFilter: "all",
+  onlyWithFaces: false,
+  searchQuery: "",
+  sortBy: "capture",
+};
+
+export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
+  const [apiBase, setApiBase] = useState("");
+  const [album, setAlbum] = useState<AlbumSummary | null>(null);
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [collapseStacks, setCollapseStacks] = useState(true);
+  const [expandedStacks, setExpandedStacks] = useState<Set<number>>(new Set());
+  const [thumbSize, setThumbSize] = useState(215);
+  const [eyeZoomActive, setEyeZoomActive] = useState(false);
+  const [compareIds, setCompareIds] = useState<number[]>([]);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+
+  const refreshTimer = useRef<number | null>(null);
+
+  const loadData = useCallback(async () => {
+    const [alb, phs] = await Promise.all([
+      api.getAlbum(albumId),
+      api.getPhotos(albumId),
+    ]);
+    setAlbum(alb);
+    setPhotos(phs);
+    setSelectedId((prev) => {
+      if (prev && phs.some((p) => p.id === prev)) return prev;
+      return phs[0]?.id ?? null;
+    });
+  }, [albumId]);
+
+  useEffect(() => {
+    getApiBase().then(setApiBase);
+    loadData();
+  }, [loadData]);
+
+  // Poll gently while scanning/analyzing as backup to WebSocket
+  useEffect(() => {
+    if (!album || (album.status !== "scanning" && album.status !== "analyzing")) {
+      return;
+    }
+    const id = window.setInterval(() => {
+      loadData();
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [album?.status, loadData]);
+
+  const handleSocketEvent = useCallback(
+    (ev: SocketProgressEvent) => {
+      if (ev.type === "progress") {
+        setAlbum((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: "analyzing",
+                analyzed_photos: ev.analyzed ?? prev.analyzed_photos,
+                total_photos: ev.total ?? prev.total_photos,
+              }
+            : prev
+        );
+        if (!refreshTimer.current) {
+          refreshTimer.current = window.setTimeout(() => {
+            refreshTimer.current = null;
+            loadData();
+          }, 1200);
+        }
+      } else if (ev.type === "complete" || ev.type === "cull_updated" || ev.type === "error") {
+        loadData();
+      }
+    },
+    [loadData]
+  );
+
+  useAlbumSocket(albumId, handleSocketEvent);
+
+  const filteredPhotos = useMemo(() => {
+    const q = filters.searchQuery.trim().toLowerCase();
+    const list = photos.filter((p) => {
+      if (filters.statusFilter === "rejected_any") {
+        if (!["blurry", "closed_eyes", "bad_exposure", "accidental"].includes(p.ai_status)) {
+          return false;
+        }
+      } else if (filters.statusFilter !== "all" && p.ai_status !== filters.statusFilter) {
+        return false;
+      }
+
+      if (filters.flagFilter !== "all" && p.user_flag !== filters.flagFilter) return false;
+      if (filters.minRating > 0 && p.rating < filters.minRating) return false;
+      if (filters.colorFilter !== "all" && p.color_label !== filters.colorFilter) return false;
+      if (filters.categoryFilter !== "all" && p.detected_category !== filters.categoryFilter) {
+        return false;
+      }
+      if (filters.lensFilter !== "all" && p.lens_model !== filters.lensFilter) return false;
+      if (filters.onlyWithFaces && p.face_count === 0) return false;
+      if (q && !p.file_name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (filters.sortBy === "score") {
+      return [...list].sort((a, b) => b.overall_score - a.overall_score);
+    }
+    if (filters.sortBy === "sharpness") {
+      return [...list].sort((a, b) => {
+        const sa = a.face_count > 0 ? a.eye_sharpness : a.subject_sharpness;
+        const sb = b.face_count > 0 ? b.eye_sharpness : b.subject_sharpness;
+        return sb - sa;
+      });
+    }
+    if (filters.sortBy === "name") {
+      return [...list].sort((a, b) => a.file_name.localeCompare(b.file_name));
+    }
+    return list;
+  }, [photos, filters]);
+
+  const activePhoto = useMemo(
+    () => photos.find((p) => p.id === selectedId) ?? filteredPhotos[0] ?? null,
+    [photos, filteredPhotos, selectedId]
+  );
+
+  const compareCandidates = useMemo(() => {
+    const byId = new Map(photos.map((p) => [p.id, p]));
+    return compareIds.map((id) => byId.get(id)).filter((p): p is Photo => Boolean(p));
+  }, [photos, compareIds]);
+
+  const selectedKeeperCount = useMemo(
+    () =>
+      photos.filter(
+        (p) => p.user_flag === "pick" || (p.ai_status === "selected" && p.user_flag !== "reject")
+      ).length,
+    [photos]
+  );
+
+  const updatePhotoPatch = useCallback(
+    async (
+      photoId: number,
+      patch: { rating?: number; color_label?: ColorLabel; user_flag?: UserFlag }
+    ) => {
+      setPhotos((prev) =>
+        prev.map((p) => (p.id === photoId ? { ...p, ...patch } : p))
+      );
+      await api.batchUpdatePhotos(albumId, { photo_ids: [photoId], ...patch });
+    },
+    [albumId]
+  );
+
+  const openCompareForPhoto = useCallback(
+    (photo: Photo) => {
+      let ids: number[] = [];
+      if (photo.stack_id && photo.stack_size > 1) {
+        ids = photos
+          .filter((p) => p.stack_id === photo.stack_id)
+          .slice(0, 4)
+          .map((p) => p.id);
+      } else {
+        const idx = filteredPhotos.findIndex((p) => p.id === photo.id);
+        const slice = filteredPhotos.slice(Math.max(0, idx), Math.max(0, idx) + 2);
+        if (slice.length < 2 && idx > 0) {
+          ids = filteredPhotos.slice(idx - 1, idx + 1).map((p) => p.id);
+        } else {
+          ids = slice.map((p) => p.id);
+        }
+      }
+      setCompareIds(ids);
+      setViewMode("compare");
+    },
+    [photos, filteredPhotos]
+  );
+
+  const navigate = useCallback(
+    (delta: number) => {
+      if (filteredPhotos.length === 0) return;
+      const curIdx = filteredPhotos.findIndex((p) => p.id === activePhoto?.id);
+      const nextIdx =
+        curIdx === -1
+          ? 0
+          : Math.max(0, Math.min(filteredPhotos.length - 1, curIdx + delta));
+      setSelectedId(filteredPhotos[nextIdx].id);
+    },
+    [filteredPhotos, activePhoto?.id]
+  );
+
+  const toggleStack = useCallback((stackId: number) => {
+    setExpandedStacks((prev) => {
+      const next = new Set(prev);
+      if (next.has(stackId)) next.delete(stackId);
+      else next.add(stackId);
+      return next;
+    });
+  }, []);
+
+  useKeyboardShortcuts({
+    enabled: !showSettings && !showExport,
+    onNavigate: navigate,
+    onSetRating: (r) => {
+      if (activePhoto) updatePhotoPatch(activePhoto.id, { rating: r });
+    },
+    onSetColor: (c) => {
+      if (activePhoto) {
+        updatePhotoPatch(activePhoto.id, {
+          color_label: activePhoto.color_label === c ? "none" : c,
+        });
+      }
+    },
+    onSetFlag: (f) => {
+      if (activePhoto) updatePhotoPatch(activePhoto.id, { user_flag: f });
+    },
+    onSetViewMode: (m) => {
+      if (m === "compare" && activePhoto) openCompareForPhoto(activePhoto);
+      else setViewMode(m);
+    },
+    onToggleLoupe: () => setViewMode((m) => (m === "loupe" ? "grid" : "loupe")),
+    onToggleCompare: () => {
+      if (viewMode === "compare") setViewMode("grid");
+      else if (activePhoto) openCompareForPhoto(activePhoto);
+    },
+    onToggleEyeZoom: () => {
+      if (viewMode !== "loupe") setViewMode("loupe");
+      setEyeZoomActive((z) => !z);
+    },
+    onToggleStackExpand: () => {
+      if (activePhoto?.stack_id) toggleStack(activePhoto.stack_id);
+    },
+  });
+
+  const handleApplySettings = async (next: CullingSettings) => {
+    const updatedAlbum = await api.recullAlbum(albumId, next);
+    setAlbum(updatedAlbum);
+    await loadData();
+  };
+
+  if (!album) {
+    return (
+      <div className="h-screen w-screen flex items-center justify-center bg-[#0d0f14] text-sm text-zinc-400">
+        A carregar álbum...
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-[#0d0f14] text-zinc-100 overflow-hidden">
+      <TopToolbar
+        album={album}
+        viewMode={viewMode}
+        onChangeViewMode={(m) => {
+          if (m === "compare" && activePhoto) openCompareForPhoto(activePhoto);
+          else setViewMode(m);
+        }}
+        collapseStacks={collapseStacks}
+        onToggleCollapseStacks={() => setCollapseStacks((c) => !c)}
+        thumbSize={thumbSize}
+        onChangeThumbSize={setThumbSize}
+        onBack={onBack}
+        onOpenSettings={() => setShowSettings(true)}
+        onOpenExport={() => setShowExport(true)}
+      />
+
+      <div className="flex-1 flex min-h-0">
+        <FilterSidebar
+          photos={photos}
+          filters={filters}
+          onChange={setFilters}
+          onReset={() => setFilters(DEFAULT_FILTERS)}
+        />
+
+        <div className="flex-1 flex flex-col min-w-0">
+          {viewMode === "grid" && (
+            <GridView
+              photos={filteredPhotos}
+              apiBase={apiBase}
+              selectedId={activePhoto?.id ?? null}
+              thumbSize={thumbSize}
+              collapseStacks={collapseStacks}
+              expandedStacks={expandedStacks}
+              onSelectPhoto={setSelectedId}
+              onDoubleClickPhoto={(pid) => {
+                setSelectedId(pid);
+                setViewMode("loupe");
+              }}
+              onToggleStack={toggleStack}
+              onCompareStack={openCompareForPhoto}
+              onSetFlag={(pid, flag) => updatePhotoPatch(pid, { user_flag: flag })}
+            />
+          )}
+
+          {viewMode === "loupe" && (
+            <LoupeView
+              photo={activePhoto}
+              apiBase={apiBase}
+              eyeZoomActive={eyeZoomActive}
+              onToggleEyeZoom={() => setEyeZoomActive((z) => !z)}
+              onPrev={() => navigate(-1)}
+              onNext={() => navigate(1)}
+            />
+          )}
+
+          {viewMode === "compare" && (
+            <CompareView
+              candidates={compareCandidates}
+              apiBase={apiBase}
+              selectedId={activePhoto?.id ?? null}
+              onSelectPhoto={setSelectedId}
+              onSetFlag={(pid, flag) => updatePhotoPatch(pid, { user_flag: flag })}
+              onRemoveCandidate={(pid) =>
+                setCompareIds((prev) => prev.filter((id) => id !== pid))
+              }
+            />
+          )}
+
+          <Filmstrip
+            photos={filteredPhotos}
+            apiBase={apiBase}
+            selectedId={activePhoto?.id ?? null}
+            onSelect={setSelectedId}
+          />
+        </div>
+
+        <InspectorPanel
+          photo={activePhoto}
+          apiBase={apiBase}
+          onSetRating={(r) => activePhoto && updatePhotoPatch(activePhoto.id, { rating: r })}
+          onSetColor={(c) => activePhoto && updatePhotoPatch(activePhoto.id, { color_label: c })}
+          onSetFlag={(f) => activePhoto && updatePhotoPatch(activePhoto.id, { user_flag: f })}
+        />
+      </div>
+
+      {showSettings && (
+        <CullingSettingsModal
+          settings={album.settings}
+          onClose={() => setShowSettings(false)}
+          onApply={handleApplySettings}
+        />
+      )}
+
+      {showExport && (
+        <ExportModal
+          album={album}
+          selectedCount={selectedKeeperCount}
+          onClose={() => setShowExport(false)}
+        />
+      )}
+    </div>
+  );
+};

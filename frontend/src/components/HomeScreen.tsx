@@ -1,0 +1,250 @@
+import React, { useState } from "react";
+import {
+  Aperture,
+  CheckCircle2,
+  Cpu,
+  FolderPlus,
+  Layers,
+  Loader2,
+  Sparkles,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
+import { AIHealth, AlbumSummary } from "../types/cull";
+
+interface ImportSelection {
+  folderPath?: string;
+  selectedFiles?: string[];
+}
+
+interface HomeScreenProps {
+  albums: AlbumSummary[];
+  health: AIHealth | null;
+  onOpenAlbum: (albumId: number) => void;
+  onDeleteAlbum: (albumId: number) => void;
+  onOpenImport: (selection?: ImportSelection) => void;
+  onWarmupModels: () => Promise<void>;
+}
+
+export const HomeScreen: React.FC<HomeScreenProps> = ({
+  albums,
+  health,
+  onOpenAlbum,
+  onDeleteAlbum,
+  onOpenImport,
+  onWarmupModels,
+}) => {
+  const [warming, setWarming] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+
+  const handleWarmup = async () => {
+    setWarming(true);
+    try {
+      await onWarmupModels();
+    } finally {
+      setWarming(false);
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const api = window.cullAPI;
+    if (!api?.isElectron) {
+      onOpenImport();
+      return;
+    }
+    const paths = Array.from(e.dataTransfer.files)
+      .map((file) => api.getPathForFile(file))
+      .filter(Boolean);
+    const resolved = await api.resolvePaths(paths);
+    if (resolved) {
+      onOpenImport({
+        folderPath: resolved.folderPath,
+        selectedFiles: resolved.isFileSelection ? resolved.selectedFiles : undefined,
+      });
+      return;
+    }
+    onOpenImport();
+  };
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-[#0d0f14] text-zinc-100 overflow-y-auto">
+      {/* Top macOS drag bar */}
+      <header className="drag-region flex items-center justify-between px-6 pt-4 pb-3 border-b border-zinc-800/80 bg-[#11141c]">
+        <div className="flex items-center gap-3 pl-16">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+            <Aperture className="w-5 h-5 text-zinc-950" />
+          </div>
+          <div>
+            <h1 className="text-base font-bold tracking-tight text-white">CullStudio</h1>
+            <p className="text-[11px] text-zinc-400">AI Photo Culling · 100% Offline</p>
+          </div>
+        </div>
+
+        <div className="no-drag flex items-center gap-3">
+          <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-[#0d0f14] px-3 py-1.5 text-xs text-zinc-300">
+            <Cpu className="w-3.5 h-3.5 text-emerald-400" />
+            <span>
+              {health?.ai.mps_available ? "Apple Silicon MPS" : "CPU Vision"} ·{" "}
+              {health?.ai.face_landmarker_cached ? "MediaPipe Ready" : "Fallback/Auto"}
+            </span>
+          </div>
+          <button
+            onClick={handleWarmup}
+            disabled={warming}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700/80 bg-zinc-800/70 hover:bg-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 transition"
+          >
+            {warming ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+            )}
+            {warming ? "A preparar modelos..." : "Pré-carregar IA"}
+          </button>
+          <button
+            onClick={() => onOpenImport()}
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-xs font-semibold text-zinc-950 transition shadow-lg shadow-emerald-500/20"
+          >
+            <FolderPlus className="w-4 h-4" />
+            Novo Álbum
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 space-y-8">
+        {/* Drop Zone */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={handleDrop}
+          onClick={() => onOpenImport()}
+          className={`cursor-pointer rounded-2xl border-2 border-dashed p-8 text-center transition ${
+            dragOver
+              ? "border-emerald-400 bg-emerald-500/10"
+              : "border-zinc-800 bg-[#12151e] hover:border-zinc-700 hover:bg-[#151924]"
+          }`}
+        >
+          <UploadCloud className="w-10 h-10 text-emerald-400 mx-auto mb-3" />
+          <h2 className="text-base font-semibold text-zinc-100">
+          Arrasta uma pasta ou fotografias, ou clica para importar
+          </h2>
+          <p className="text-xs text-zinc-400 mt-1">
+            Suporta RAW (CR2, CR3, NEF, ARW, RAF, ORF, DNG), JPEG, HEIC e PNG · Agrupamento automático de pares RAW+JPEG
+          </p>
+        </div>
+
+        {/* Recent Albums */}
+        <section>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
+              Álbuns Recentes ({albums.length})
+            </h3>
+          </div>
+
+          {albums.length === 0 ? (
+            <div className="rounded-2xl border border-zinc-800/80 bg-[#12151e] p-10 text-center text-sm text-zinc-500">
+              Ainda não criaste nenhum álbum. Clica em <span className="text-emerald-400 font-medium">Novo Álbum</span> para começar o teu primeiro culling com IA.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {albums.map((alb) => {
+                const pct =
+                  alb.total_photos > 0
+                    ? Math.round((alb.analyzed_photos / alb.total_photos) * 100)
+                    : 0;
+                return (
+                  <div
+                    key={alb.id}
+                    onClick={() => onOpenAlbum(alb.id)}
+                    className="group cursor-pointer rounded-2xl border border-zinc-800/90 bg-[#141822] hover:border-emerald-500/50 hover:bg-[#171c28] p-5 transition flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h4 className="font-semibold text-zinc-100 group-hover:text-emerald-300 transition line-clamp-1">
+                            {alb.name}
+                          </h4>
+                          <p className="text-[11px] text-zinc-500 mt-0.5 line-clamp-1">
+                            {alb.folder_path}
+                          </p>
+                        </div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteAlbum(alb.id);
+                          }}
+                          className="p-1.5 rounded-lg text-zinc-600 hover:text-rose-400 hover:bg-rose-500/10 transition"
+                          title="Apagar álbum"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 mt-3">
+                        <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-300 uppercase">
+                          {alb.settings.session_profile}
+                        </span>
+                        <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-300 uppercase">
+                          {alb.settings.aggressiveness}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-5">
+                      {alb.status === "analyzing" || alb.status === "scanning" ? (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs text-amber-300">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              {alb.status === "scanning" ? "A indexar..." : "A analisar com IA..."}
+                            </span>
+                            <span>
+                              {alb.analyzed_photos}/{alb.total_photos} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                            <div
+                              className="h-full bg-emerald-400 transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      ) : alb.status === "error" ? (
+                        <div className="text-xs text-rose-400">Erro: {alb.error_message}</div>
+                      ) : (
+                        <div className="grid grid-cols-3 gap-2 pt-3 border-t border-zinc-800/80 text-center">
+                          <div>
+                            <div className="text-sm font-bold text-emerald-400 flex items-center justify-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {alb.selected_count}
+                            </div>
+                            <div className="text-[10px] text-zinc-500">Selecionadas</div>
+                          </div>
+                          <div>
+                            <div className="text-sm font-bold text-amber-400 flex items-center justify-center gap-1">
+                              <Layers className="w-3.5 h-3.5" />
+                              {alb.duplicate_count}
+                            </div>
+                            <div className="text-[10px] text-zinc-500">Duplicados</div>
+                          </div>
+                          <div>
+                            <div className="text-sm font-bold text-zinc-300">{alb.total_photos}</div>
+                            <div className="text-[10px] text-zinc-500">Total</div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+};

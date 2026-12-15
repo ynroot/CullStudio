@@ -1,0 +1,255 @@
+from __future__ import annotations
+
+import numpy as np
+
+from app.ai.clusterer import cluster_duplicates
+from app.ai.decision_engine import run_culling_decisions
+from app.models_schema import CullingSettings
+
+
+def _unit_vec(seed: int, dim: int = 32) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    v = rng.normal(size=dim).astype(np.float32)
+    return v / np.linalg.norm(v)
+
+
+def test_cluster_duplicates_groups_bursts_and_separates_scenes():
+    base_a = _unit_vec(1)
+    near_a = (base_a + 0.03 * _unit_vec(2))
+    near_a = (near_a / np.linalg.norm(near_a)).astype(np.float32)
+    scene_b = _unit_vec(99)
+
+    photos = [
+        {"id": 1, "file_name": "IMG_01.jpg", "captured_ts": 100.0, "embedding": base_a, "dhash_int": "0f0f0f0f0f0f0f0f"},
+        {"id": 2, "file_name": "IMG_02.jpg", "captured_ts": 101.0, "embedding": near_a, "dhash_int": "0f0f0f0f0f0f0f0e"},
+        {"id": 3, "file_name": "IMG_03.jpg", "captured_ts": 102.0, "embedding": scene_b, "dhash_int": "f0f0f0f0f0f0f0f0"},
+    ]
+    stacks = cluster_duplicates(photos, similarity_threshold=0.85, time_window_sec=10.0)
+    assert len(stacks) == 2
+    assert [p["id"] for p in stacks[0]] == [1, 2]
+    assert [p["id"] for p in stacks[1]] == [3]
+
+
+def test_portrait_culling_rejects_closed_eyes_and_blurry_and_picks_best():
+    emb = _unit_vec(7)
+    photos = [
+        {
+            "id": 10,
+            "file_name": "PORT_CLOSED.jpg",
+            "captured_ts": 200.0,
+            "detected_category": "portrait",
+            "face_count": 1,
+            "global_sharpness": 75.0,
+            "subject_sharpness": 80.0,
+            "exposure_score": 82.0,
+            "composition_score": 78.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "aaaaaaaaaaaaaaaa",
+            "faces": [
+                {"blink_left": 0.90, "blink_right": 0.85, "eye_sharpness": 82.0, "smile_score": 0.7, "jaw_open": 0.1}
+            ],
+        },
+        {
+            "id": 11,
+            "file_name": "PORT_BLURRY.jpg",
+            "captured_ts": 201.0,
+            "detected_category": "portrait",
+            "face_count": 1,
+            "global_sharpness": 20.0,
+            "subject_sharpness": 22.0,
+            "exposure_score": 82.0,
+            "composition_score": 78.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "aaaaaaaaaaaaaaaa",
+            "faces": [
+                {"blink_left": 0.05, "blink_right": 0.06, "eye_sharpness": 18.0, "smile_score": 0.6, "jaw_open": 0.1}
+            ],
+        },
+        {
+            "id": 12,
+            "file_name": "PORT_WINNER.jpg",
+            "captured_ts": 202.0,
+            "detected_category": "portrait",
+            "face_count": 1,
+            "global_sharpness": 76.0,
+            "subject_sharpness": 85.0,
+            "exposure_score": 88.0,
+            "composition_score": 84.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "aaaaaaaaaaaaaaaa",
+            "faces": [
+                {"blink_left": 0.04, "blink_right": 0.05, "eye_sharpness": 89.0, "smile_score": 0.85, "jaw_open": 0.12}
+            ],
+        },
+        {
+            "id": 13,
+            "file_name": "PORT_DUP.jpg",
+            "captured_ts": 203.0,
+            "detected_category": "portrait",
+            "face_count": 1,
+            "global_sharpness": 72.0,
+            "subject_sharpness": 78.0,
+            "exposure_score": 80.0,
+            "composition_score": 75.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "aaaaaaaaaaaaaaaa",
+            "faces": [
+                {"blink_left": 0.08, "blink_right": 0.07, "eye_sharpness": 74.0, "smile_score": 0.4, "jaw_open": 0.1}
+            ],
+        },
+    ]
+
+    settings = CullingSettings(culling_mode="automated", session_profile="portrait", aggressiveness="balanced")
+    decisions = {d["photo_id"]: d for d in run_culling_decisions(photos, settings)}
+
+    assert decisions[10]["ai_status"] == "closed_eyes"
+    assert decisions[11]["ai_status"] == "blurry"
+    assert decisions[12]["ai_status"] == "selected"
+    assert decisions[12]["is_stack_key"] == 1
+    assert decisions[13]["ai_status"] == "duplicate"
+    assert "PORT_WINNER.jpg" in decisions[13]["decision_reason"]
+
+
+def test_landscape_culling_uses_global_sharpness_and_exposure():
+    emb = _unit_vec(21)
+    photos = [
+        {
+            "id": 20,
+            "file_name": "LAND_SHARP.jpg",
+            "captured_ts": 300.0,
+            "detected_category": "landscape",
+            "face_count": 0,
+            "global_sharpness": 84.0,
+            "subject_sharpness": 82.0,
+            "exposure_score": 89.0,
+            "composition_score": 85.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "1234567890abcdef",
+            "faces": [],
+        },
+        {
+            "id": 21,
+            "file_name": "LAND_SOFT.jpg",
+            "captured_ts": 301.0,
+            "detected_category": "landscape",
+            "face_count": 0,
+            "global_sharpness": 65.0,
+            "subject_sharpness": 64.0,
+            "exposure_score": 70.0,
+            "composition_score": 70.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "1234567890abcdef",
+            "faces": [],
+        },
+    ]
+    settings = CullingSettings(culling_mode="automated", session_profile="landscape")
+    decisions = {d["photo_id"]: d for d in run_culling_decisions(photos, settings)}
+    assert decisions[20]["ai_status"] == "selected"
+    assert decisions[21]["ai_status"] == "duplicate"
+
+
+def test_people_focus_is_checked_even_for_landscape_and_background_cannot_mask_blur():
+    emb = _unit_vec(44)
+    photos = [
+        {
+            "id": 30,
+            "file_name": "BACKGROUND_FOCUSED.jpg",
+            "captured_ts": 400.0,
+            "detected_category": "landscape",
+            "face_count": 1,
+            "has_person": True,
+            "person_sharpness": 24.0,
+            "eye_sharpness": 20.0,
+            "global_sharpness": 95.0,
+            "subject_sharpness": 92.0,
+            "exposure_score": 85.0,
+            "composition_score": 80.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "bbbbbbbbbbbbbbbb",
+            "faces": [],
+        },
+        {
+            "id": 31,
+            "file_name": "PERSON_FOCUSED.jpg",
+            "captured_ts": 401.0,
+            "detected_category": "landscape",
+            "face_count": 1,
+            "has_person": True,
+            "person_sharpness": 78.0,
+            "eye_sharpness": 80.0,
+            "global_sharpness": 42.0,
+            "subject_sharpness": 44.0,
+            "exposure_score": 85.0,
+            "composition_score": 80.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "bbbbbbbbbbbbbbbb",
+            "faces": [],
+        },
+    ]
+
+    settings = CullingSettings(
+        culling_mode="automated",
+        session_profile="landscape",
+        sharpness_min_threshold=40.0,
+    )
+    decisions = {d["photo_id"]: d for d in run_culling_decisions(photos, settings)}
+
+    assert decisions[30]["ai_status"] == "blurry"
+    assert "Pessoa/rosto fora de foco" in decisions[30]["decision_reason"]
+    assert decisions[31]["ai_status"] == "selected"
+
+
+def test_person_focus_ranks_burst_when_both_photos_pass_threshold():
+    emb = _unit_vec(45)
+    photos = [
+        {
+            "id": 40,
+            "file_name": "BACKGROUND_SHARPER.jpg",
+            "captured_ts": 500.0,
+            "detected_category": "landscape",
+            "face_count": 1,
+            "has_person": True,
+            "person_sharpness": 52.0,
+            "eye_sharpness": 50.0,
+            "global_sharpness": 96.0,
+            "subject_sharpness": 94.0,
+            "exposure_score": 85.0,
+            "composition_score": 80.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "cccccccccccccccc",
+            "faces": [],
+        },
+        {
+            "id": 41,
+            "file_name": "PERSON_SHARPER.jpg",
+            "captured_ts": 501.0,
+            "detected_category": "landscape",
+            "face_count": 1,
+            "has_person": True,
+            "person_sharpness": 88.0,
+            "eye_sharpness": 86.0,
+            "global_sharpness": 45.0,
+            "subject_sharpness": 46.0,
+            "exposure_score": 85.0,
+            "composition_score": 80.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "cccccccccccccccc",
+            "faces": [],
+        },
+    ]
+
+    settings = CullingSettings(culling_mode="automated", session_profile="landscape")
+    decisions = {d["photo_id"]: d for d in run_culling_decisions(photos, settings)}
+
+    assert decisions[41]["ai_status"] == "selected"
+    assert decisions[40]["ai_status"] == "duplicate"

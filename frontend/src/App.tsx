@@ -1,0 +1,103 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { api } from "./api/client";
+import { HomeScreen } from "./components/HomeScreen";
+import { ImportModal } from "./components/ImportModal";
+import { Workspace } from "./components/Workspace";
+import { AIHealth, AlbumSummary, CullingSettings } from "./types/cull";
+
+interface ImportSelection {
+  folderPath?: string;
+  selectedFiles?: string[];
+}
+
+export const App: React.FC = () => {
+  const [albums, setAlbums] = useState<AlbumSummary[]>([]);
+  const [health, setHealth] = useState<AIHealth | null>(null);
+  const [activeAlbumId, setActiveAlbumId] = useState<number | null>(null);
+  const [importSelection, setImportSelection] = useState<ImportSelection | undefined>(undefined);
+  const [showImport, setShowImport] = useState(false);
+
+  const refreshHome = useCallback(async () => {
+    try {
+      const [h, list] = await Promise.all([api.health(), api.listAlbums()]);
+      setHealth(h);
+      setAlbums(list);
+    } catch {
+      // backend still starting up
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshHome();
+    const id = window.setInterval(() => {
+      if (activeAlbumId === null) refreshHome();
+    }, 2500);
+    return () => window.clearInterval(id);
+  }, [activeAlbumId, refreshHome]);
+
+  const handleCreateAlbum = async (payload: {
+    name: string;
+    folder_path: string;
+    include_subfolders: boolean;
+    selected_files?: string[];
+    settings: CullingSettings;
+  }) => {
+    const created = await api.createAlbum(payload);
+    setShowImport(false);
+    setImportSelection(undefined);
+    await refreshHome();
+    setActiveAlbumId(created.id);
+  };
+
+  const handleDeleteAlbum = async (albumId: number) => {
+    await api.deleteAlbum(albumId);
+    await refreshHome();
+  };
+
+  const handleWarmup = async () => {
+    const res = await api.warmupModels();
+    setHealth((prev) => (prev ? { ...prev, ai: res.ai } : { ok: true, ai: res.ai }));
+  };
+
+  if (activeAlbumId !== null) {
+    return (
+      <Workspace
+        albumId={activeAlbumId}
+        onBack={() => {
+          setActiveAlbumId(null);
+          refreshHome();
+        }}
+      />
+    );
+  }
+
+  return (
+    <>
+      <HomeScreen
+        albums={albums}
+        health={health}
+        onOpenAlbum={setActiveAlbumId}
+        onDeleteAlbum={handleDeleteAlbum}
+        onOpenImport={(selection) => {
+          setImportSelection(selection);
+          setShowImport(true);
+        }}
+        onWarmupModels={handleWarmup}
+      />
+
+      {showImport && (
+        <ImportModal
+          initialFolder={importSelection?.folderPath}
+          initialSelectedFiles={importSelection?.selectedFiles}
+          onClose={() => {
+            setShowImport(false);
+            setImportSelection(undefined);
+          }}
+          onSubmit={handleCreateAlbum}
+        />
+      )}
+    </>
+  );
+};
+
+export default App;
