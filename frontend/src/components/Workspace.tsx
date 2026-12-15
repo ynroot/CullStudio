@@ -66,6 +66,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   const [operationWarning, setOperationWarning] = useState<string | null>(null);
 
   const refreshTimer = useRef<number | null>(null);
+  const gridScrollTop = useRef(0);
 
   const loadData = useCallback(async () => {
     const [alb, phs] = await Promise.all([
@@ -477,6 +478,10 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
               collapseStacks={collapseStacks}
               expandedStacks={expandedStacks}
               compareSelectionIds={compareSelectionIds}
+              restoreScrollTop={gridScrollTop.current}
+              onScrollPositionChange={(scrollTop) => {
+                gridScrollTop.current = scrollTop;
+              }}
               onSelectPhoto={setSelectedId}
               onDoubleClickPhoto={(pid) => {
                 setSelectedId(pid);

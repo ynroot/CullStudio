@@ -30,6 +30,8 @@ interface GridViewProps {
   collapseStacks: boolean;
   expandedStacks: Set<number>;
   compareSelectionIds: number[];
+  restoreScrollTop: number;
+  onScrollPositionChange: (scrollTop: number) => void;
   onSelectPhoto: (photoId: number) => void;
   onDoubleClickPhoto: (photoId: number) => void;
   onToggleStack: (stackId: number) => void;
@@ -48,6 +50,8 @@ export const GridView: React.FC<GridViewProps> = ({
   collapseStacks,
   expandedStacks,
   compareSelectionIds,
+  restoreScrollTop,
+  onScrollPositionChange,
   onSelectPhoto,
   onDoubleClickPhoto,
   onToggleStack,
@@ -58,6 +62,13 @@ export const GridView: React.FC<GridViewProps> = ({
   onSetFlag,
 }) => {
   const { t } = useI18n();
+  const scrollContainerRef = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = restoreScrollTop;
+    }
+  }, [restoreScrollTop]);
+
   const displayPhotos = React.useMemo(() => {
     if (!collapseStacks) return photos;
     const seenStacks = new Set<number>();
@@ -95,7 +106,11 @@ export const GridView: React.FC<GridViewProps> = ({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 bg-[#0b0d12]">
+    <div
+      ref={scrollContainerRef}
+      onScroll={(event) => onScrollPositionChange(event.currentTarget.scrollTop)}
+      className="flex-1 overflow-y-auto p-4 bg-[#0b0d12]"
+    >
       <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-[#11141c]/95 px-3 py-2 backdrop-blur">
         <span className="text-xs text-zinc-300">
           {t("Fotos para comparar: {count}/{max}", {
