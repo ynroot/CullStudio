@@ -5,6 +5,7 @@ import concurrent.futures
 import logging
 import os
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -46,6 +47,51 @@ def _emit(album_id: int, payload: Dict[str, Any]) -> None:
             _ws_broadcast_fn(album_id, payload)
         except Exception:
             pass
+
+
+class _ProgressReporter:
+    """Throttles progress DB writes + WebSocket emits during analysis.
+
+    Workers finish photos far faster than the UI can usefully refresh;
+    writing a status commit and broadcasting per photo turns a
+    5,000-photo album into ~5,000 commits and socket events. At most
+    one report per ``min_interval`` seconds goes out, plus a forced
+    report for the final photo so the end state is never stale.
+    """
+
+    def __init__(self, album_id: int, total: int, min_interval: float = 0.25) -> None:
+        self._album_id = album_id
+        self._total = total
+        self._min_interval = min_interval
+        self._lock = threading.Lock()
+        self._last_report = 0.0
+
+    def report(self, analyzed: int, processed: int, failed: int) -> None:
+        now = time.monotonic()
+        with self._lock:
+            if (
+                processed < self._total
+                and now - self._last_report < self._min_interval
+            ):
+                return
+            self._last_report = now
+        database.update_album_status(
+            self._album_id,
+            "analyzing",
+            analyzed_photos=analyzed,
+        )
+        _emit(
+            self._album_id,
+            {
+                "type": "progress",
+                "status": "analyzing",
+                "analyzed": analyzed,
+                "processed": processed,
+                "failed": failed,
+                "total": self._total,
+                "album_id": self._album_id,
+            },
+        )
 
 
 def _analyze_single_photo(album_id: int, photo: Dict[str, Any]) -> None:
@@ -159,6 +205,7 @@ def run_album_pipeline_sync(
     settings: CullingSettings,
     cancel_event: Optional[threading.Event] = None,
     selected_files: Optional[List[str]] = None,
+    scanned_items: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
     try:
         if cancel_event and cancel_event.is_set():
@@ -173,7 +220,12 @@ def run_album_pipeline_sync(
         database.update_album_status(album_id, "scanning")
         _emit(album_id, {"type": "status", "status": "scanning", "album_id": album_id})
 
-        if selected_files:
+        if scanned_items is not None:
+            # Album creation already scanned (and validated) these
+            # exact items; scanning again would repeat the full EXIF
+            # pass over the folder for no new information.
+            scanned = scanned_items
+        elif selected_files:
             scanned = scan_selected_files(
                 selected_files,
                 group_raw_jpeg_pairs=settings.group_raw_jpeg_pairs,
@@ -236,6 +288,7 @@ def run_album_pipeline_sync(
         analyzed = 0
         failed = 0
         lock = threading.Lock()
+        progress = _ProgressReporter(album_id, total)
 
         def _worker(photo_item: Dict[str, Any]) -> None:
             nonlocal processed, analyzed, failed
@@ -258,23 +311,7 @@ def run_album_pipeline_sync(
                     processed_count = processed
                     analyzed_count = analyzed
                     failed_count = failed
-                database.update_album_status(
-                    album_id,
-                    "analyzing",
-                    analyzed_photos=analyzed_count,
-                )
-                _emit(
-                    album_id,
-                    {
-                        "type": "progress",
-                        "status": "analyzing",
-                        "analyzed": analyzed_count,
-                        "processed": processed_count,
-                        "failed": failed_count,
-                        "total": total,
-                        "album_id": album_id,
-                    },
-                )
+                progress.report(analyzed_count, processed_count, failed_count)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(_worker, item) for item in scanned]
@@ -405,11 +442,20 @@ def start_album_pipeline_background(
     include_subfolders: bool,
     settings: CullingSettings,
     selected_files: Optional[List[str]] = None,
+    scanned_items: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
     cancel_event = threading.Event()
     t = threading.Thread(
         target=run_album_pipeline_sync,
-        args=(album_id, folder_path, include_subfolders, settings, cancel_event, selected_files),
+        args=(
+            album_id,
+            folder_path,
+            include_subfolders,
+            settings,
+            cancel_event,
+            selected_files,
+            scanned_items,
+        ),
         daemon=True,
     )
     with _jobs_lock:
@@ -465,6 +511,7 @@ def run_album_reanalysis_sync(
         analyzed = 0
         failed = 0
         lock = threading.Lock()
+        progress = _ProgressReporter(album_id, total)
 
         def _worker(photo_item: Dict[str, Any]) -> None:
             nonlocal processed, analyzed, failed
@@ -487,23 +534,7 @@ def run_album_reanalysis_sync(
                     processed_count = processed
                     analyzed_count = analyzed
                     failed_count = failed
-                database.update_album_status(
-                    album_id,
-                    "analyzing",
-                    analyzed_photos=analyzed_count,
-                )
-                _emit(
-                    album_id,
-                    {
-                        "type": "progress",
-                        "status": "analyzing",
-                        "analyzed": analyzed_count,
-                        "processed": processed_count,
-                        "failed": failed_count,
-                        "total": total,
-                        "album_id": album_id,
-                    },
-                )
+                progress.report(analyzed_count, processed_count, failed_count)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(_worker, item) for item in photo_items]

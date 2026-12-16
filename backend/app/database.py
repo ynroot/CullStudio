@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -11,7 +13,11 @@ import numpy as np
 from send2trash import send2trash
 
 from . import config
-from .ai.learning import suggest_corrections
+from .ai.learning import (
+    PreparedExamples,
+    prepare_learning_examples,
+    suggest_corrections_batch,
+)
 from .models_schema import AlbumSummary, CullingSettings, FaceOut, PhotoOut
 
 
@@ -37,6 +43,89 @@ def get_conn(db_path: Optional[Path] = None):
         conn.commit()
     finally:
         conn.close()
+
+
+def _album_cache_dir(album_id: int) -> Path:
+    return config.CACHE_DIR / f"album_{int(album_id)}"
+
+
+def _is_safe_album_cache_dir(path: Path) -> bool:
+    """True only for a real ``album_<id>`` directory directly in the cache.
+
+    Guards every recursive delete below: symlinks and anything that
+    resolves outside the cache root are never followed or removed.
+    """
+    try:
+        if path.is_symlink() or not path.is_dir():
+            return False
+        cache_root = config.CACHE_DIR.resolve()
+        resolved = path.resolve()
+        return (
+            resolved.parent == cache_root
+            and resolved.name.startswith("album_")
+            and resolved.name[len("album_"):].isdigit()
+        )
+    except OSError:
+        return False
+
+
+def _remove_album_cache(album_id: int) -> None:
+    cache_dir = _album_cache_dir(album_id)
+    if _is_safe_album_cache_dir(cache_dir):
+        shutil.rmtree(cache_dir, ignore_errors=True)
+
+
+def _remove_derivative_files(paths: Iterable[Optional[str]]) -> None:
+    """Delete derivative files (thumbs/previews/face crops) in the cache.
+
+    Only regular files resolving inside the cache root are removed;
+    originals and anything outside the cache are never touched.
+    """
+    try:
+        cache_root = config.CACHE_DIR.resolve()
+    except OSError:
+        return
+    for raw in paths:
+        if not raw:
+            continue
+        try:
+            candidate = Path(raw)
+            if candidate.is_symlink() or not candidate.is_file():
+                continue
+            if cache_root not in candidate.resolve().parents:
+                continue
+            candidate.unlink(missing_ok=True)
+        except OSError:
+            continue
+
+
+def cleanup_orphan_album_caches(db_path: Optional[Path] = None) -> int:
+    """Remove cache directories whose album no longer exists.
+
+    Runs at startup; returns how many directories were removed. Only
+    ``album_<id>`` directories directly under the cache root qualify.
+    """
+    removed = 0
+    try:
+        if not config.CACHE_DIR.is_dir():
+            return 0
+        with get_conn(db_path) as conn:
+            known_ids = {
+                int(row["id"]) for row in conn.execute("SELECT id FROM albums").fetchall()
+            }
+        for entry in config.CACHE_DIR.iterdir():
+            if not entry.name.startswith("album_"):
+                continue
+            suffix = entry.name[len("album_"):]
+            if not suffix.isdigit() or int(suffix) in known_ids:
+                continue
+            if _is_safe_album_cache_dir(entry):
+                shutil.rmtree(entry, ignore_errors=True)
+                removed += 1
+    except Exception:
+        # Cache cleanup must never block startup.
+        return removed
+    return removed
 
 
 def init_db(db_path: Optional[Path] = None) -> None:
@@ -153,6 +242,7 @@ def init_db(db_path: Optional[Path] = None) -> None:
             conn.execute("ALTER TABLE photos ADD COLUMN category_correction TEXT")
         if "person_correction" not in existing_cols:
             conn.execute("ALTER TABLE photos ADD COLUMN person_correction INTEGER")
+    cleanup_orphan_album_caches(db_path)
 
 
 def _media_url(path_str: Optional[str]) -> Optional[str]:
@@ -222,6 +312,9 @@ def update_album_settings(
 def delete_album(album_id: int, db_path: Optional[Path] = None) -> None:
     with get_conn(db_path) as conn:
         conn.execute("DELETE FROM albums WHERE id = ?", (album_id,))
+    # After the DB commit: derivatives (thumbs, previews, face crops)
+    # belong to the album and must not outlive it on disk.
+    _remove_album_cache(album_id)
 
 
 def _row_to_album_summary(conn: sqlite3.Connection, row: sqlite3.Row) -> AlbumSummary:
@@ -476,6 +569,48 @@ def save_culling_decisions(
         )
 
 
+_prepared_examples_cache: Dict[str, PreparedExamples] = {}
+
+
+def _prepared_learning_examples(learning_rows: List[sqlite3.Row]) -> PreparedExamples:
+    """Prepared (normalized) correction examples, cached by fingerprint.
+
+    The fingerprint covers ids, correction values and embedding bytes,
+    so any correction or re-analysis invalidates the cache; unchanged
+    listings reuse the normalized matrices instead of recomputing
+    norms for up to 300 examples on every request.
+    """
+    if not learning_rows:
+        return PreparedExamples()
+    digest = hashlib.sha256()
+    for row in learning_rows:
+        digest.update(str(row["id"]).encode())
+        digest.update(repr(row["category_correction"]).encode())
+        digest.update(repr(row["person_correction"]).encode())
+        digest.update(row["embedding_blob"] or b"")
+    key = digest.hexdigest()
+    cached = _prepared_examples_cache.get(key)
+    if cached is not None:
+        return cached
+    examples = [
+        {
+            "id": row["id"],
+            "embedding": np.frombuffer(row["embedding_blob"], dtype=np.float32).copy(),
+            "category_correction": row["category_correction"],
+            "person_correction": (
+                bool(row["person_correction"])
+                if row["person_correction"] is not None
+                else None
+            ),
+        }
+        for row in learning_rows
+    ]
+    prepared = prepare_learning_examples(examples)
+    _prepared_examples_cache.clear()
+    _prepared_examples_cache[key] = prepared
+    return prepared
+
+
 def get_album_photos(
     album_id: int,
     db_path: Optional[Path] = None,
@@ -486,8 +621,24 @@ def get_album_photos(
     if photo_id is not None:
         photo_params.append(photo_id)
     with get_conn(db_path) as conn:
+        # Explicit columns: embedding_blob is heavy and never part of
+        # the response; it is fetched separately below only when
+        # correction examples exist to learn from.
         rows = conn.execute(
-            "SELECT * FROM photos WHERE album_id = ?" + photo_filter
+            """
+            SELECT id, album_id, file_path, paired_raw_path, file_name, extension, is_raw,
+                width, height, thumb_path, preview_path, captured_at, captured_ts,
+                camera_model, lens_model, iso, aperture, shutter_speed, focal_length,
+                analyzed, detected_category, detected_category_confidence,
+                category_correction, person_correction, overall_score,
+                global_sharpness, subject_sharpness, eye_sharpness, eyes_open_score,
+                expression_score, exposure_score, composition_score, motion_blur_ratio,
+                clipped_highlights_pct, crushed_shadows_pct, has_closed_eyes,
+                has_person, person_sharpness, face_count, is_accidental, dhash_int,
+                stack_id, stack_size, is_stack_key, ai_status, decision_reason,
+                decision_details_json, user_flag, rating, color_label
+            FROM photos WHERE album_id = ?
+            """ + photo_filter
             + " ORDER BY captured_ts ASC, file_name ASC, id ASC",
             photo_params,
         ).fetchall()
@@ -535,19 +686,35 @@ def get_album_photos(
             )
         )
 
-    learning_examples = [
-        {
-            "id": row["id"],
-            "embedding": np.frombuffer(row["embedding_blob"], dtype=np.float32).copy(),
-            "category_correction": row["category_correction"],
-            "person_correction": (
-                bool(row["person_correction"])
-                if row["person_correction"] is not None
+    prepared_examples = _prepared_learning_examples(learning_rows)
+    embeddings_by_id: Dict[int, Optional[np.ndarray]] = {}
+    if prepared_examples:
+        # Embeddings are only needed to compute suggestions; skip the
+        # blobs entirely when nobody has corrected anything yet.
+        with get_conn(db_path) as conn:
+            embedding_rows = conn.execute(
+                "SELECT id, embedding_blob FROM photos WHERE album_id = ?"
+                + photo_filter
+                + " AND embedding_blob IS NOT NULL",
+                photo_params,
+            ).fetchall()
+        for row in embedding_rows:
+            blob = row["embedding_blob"]
+            embeddings_by_id[int(row["id"])] = (
+                np.frombuffer(blob, dtype=np.float32).copy()
+                if blob is not None and len(blob) > 0
                 else None
+            )
+    corrections_by_id = dict(
+        zip(
+            (int(r["id"]) for r in rows),
+            suggest_corrections_batch(
+                [embeddings_by_id.get(int(r["id"])) for r in rows],
+                [int(r["id"]) for r in rows],
+                prepared_examples,
             ),
-        }
-        for row in learning_rows
-    ]
+        )
+    )
 
     out: List[PhotoOut] = []
     for r in rows:
@@ -555,13 +722,7 @@ def get_album_photos(
             details = json.loads(r["decision_details_json"] or "{}")
         except Exception:
             details = {}
-        embedding_blob = r["embedding_blob"]
-        embedding = (
-            np.frombuffer(embedding_blob, dtype=np.float32).copy()
-            if embedding_blob is not None and len(embedding_blob) > 0
-            else None
-        )
-        corrections = suggest_corrections(embedding, learning_examples, int(r["id"]))
+        corrections = corrections_by_id.get(int(r["id"]), {})
         person_correction = (
             bool(r["person_correction"])
             if r["person_correction"] is not None
@@ -729,7 +890,7 @@ def remove_album_photos(
             placeholders = ",".join("?" for _ in batch)
             rows = conn.execute(
                 f"""
-                SELECT id, file_path, paired_raw_path
+                SELECT id, file_path, paired_raw_path, thumb_path, preview_path
                 FROM photos
                 WHERE album_id = ? AND id IN ({placeholders})
                 """,
@@ -773,6 +934,33 @@ def remove_album_photos(
                     raise ValueError(f"O caminho de origem não é um ficheiro: {path}")
                 trash_paths.append(path)
 
+        # Derivative files belonging to the removed photos (face crops
+        # included); deleted from disk after the DB commit below.
+        derivative_paths: List[Optional[str]] = []
+        for row in photo_rows:
+            derivative_paths.extend([row["thumb_path"], row["preview_path"]])
+            derivative_paths.append(
+                str(_album_cache_dir(album_id) / f"{int(row['id'])}_derivatives.json")
+            )
+        for offset in range(0, len(ids), 900):
+            batch = ids[offset : offset + 900]
+            placeholders = ",".join("?" for _ in batch)
+            crop_rows = conn.execute(
+                f"""
+                SELECT crop_path, left_eye_crop_path, right_eye_crop_path
+                FROM faces WHERE photo_id IN ({placeholders})
+                """,
+                batch,
+            ).fetchall()
+            for crop_row in crop_rows:
+                derivative_paths.extend(
+                    [
+                        crop_row["crop_path"],
+                        crop_row["left_eye_crop_path"],
+                        crop_row["right_eye_crop_path"],
+                    ]
+                )
+
         conn.executemany(
             "DELETE FROM photos WHERE album_id = ? AND id = ?",
             ((album_id, photo_id) for photo_id in ids),
@@ -790,6 +978,8 @@ def remove_album_photos(
             "UPDATE albums SET total_photos = ?, analyzed_photos = ? WHERE id = ?",
             (counts["total_photos"], counts["analyzed_photos"], album_id),
         )
+
+    _remove_derivative_files(derivative_paths)
 
     warnings: List[str] = []
     trashed_files = 0

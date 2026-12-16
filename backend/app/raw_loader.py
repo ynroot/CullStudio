@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import subprocess
 import threading
@@ -419,11 +420,61 @@ def load_image_and_cache_derivatives(
 
     thumb_path = album_cache / f"{photo_id}_thumb.jpg"
     preview_path = album_cache / f"{photo_id}_preview.jpg"
+    # Sidecar recording which source file the derivatives were built
+    # from, so a replaced/moved original invalidates the cache instead
+    # of silently showing the old preview. It also remembers the
+    # original dimensions: a cache hit must never report the preview
+    # size (<=1600px) as the photo size.
+    sidecar_path = album_cache / f"{photo_id}_derivatives.json"
+
+    def _source_fingerprint() -> Optional[Dict[str, Any]]:
+        try:
+            stat = src.stat()
+        except OSError:
+            return None
+        return {
+            "source_path": str(src),
+            "source_size": stat.st_size,
+            "source_mtime_ns": stat.st_mtime_ns,
+        }
+
+    def _read_sidecar() -> Optional[Dict[str, Any]]:
+        try:
+            data = json.loads(sidecar_path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else None
+        except Exception:
+            return None
 
     if preview_path.exists() and thumb_path.exists():
-        img = Image.open(preview_path)
-        img.load()
-        return img.convert("RGB"), str(thumb_path), str(preview_path), img.width, img.height
+        fingerprint = _source_fingerprint()
+        sidecar = _read_sidecar()
+        if fingerprint is not None and sidecar is not None and all(
+            sidecar.get(key) == value for key, value in fingerprint.items()
+        ):
+            img = Image.open(preview_path)
+            img.load()
+            return (
+                img.convert("RGB"),
+                str(thumb_path),
+                str(preview_path),
+                int(sidecar.get("orig_width") or 0),
+                int(sidecar.get("orig_height") or 0),
+            )
+        if fingerprint is None:
+            # Source is gone (moved/deleted) but derivatives remain:
+            # keep showing them, with the recorded original size when
+            # known. 0 means "unknown" and callers keep stored dims.
+            img = Image.open(preview_path)
+            img.load()
+            return (
+                img.convert("RGB"),
+                str(thumb_path),
+                str(preview_path),
+                int((sidecar or {}).get("orig_width") or 0),
+                int((sidecar or {}).get("orig_height") or 0),
+            )
+        # Source changed (or legacy cache without a sidecar): fall
+        # through and regenerate the derivatives from the current file.
 
     if src.suffix.lower() in config.RAW_EXTENSIONS:
         img = _load_pil_from_raw(src)
@@ -455,5 +506,17 @@ def load_image_and_cache_derivatives(
     thumb_img = prev_img.copy()
     thumb_img.thumbnail((420, 420), Image.Resampling.LANCZOS)
     thumb_img.save(thumb_path, "JPEG", quality=82, optimize=True)
+
+    fingerprint = _source_fingerprint()
+    if fingerprint is not None:
+        try:
+            sidecar_path.write_text(
+                json.dumps(
+                    {**fingerprint, "orig_width": orig_w, "orig_height": orig_h}
+                ),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
 
     return prev_img, str(thumb_path), str(preview_path), orig_w, orig_h
