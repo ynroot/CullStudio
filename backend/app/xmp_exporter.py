@@ -96,6 +96,8 @@ def _build_xmp_content(media_path: Path, rating: int, label: str) -> bytes:
     desc.set("{http://ns.adobe.com/xap/1.0/}Rating", str(rating))
     if label:
         desc.set("{http://ns.adobe.com/xap/1.0/}Label", label)
+    else:
+        desc.attrib.pop("{http://ns.adobe.com/xap/1.0/}Label", None)
     return ET.tostring(root, encoding="utf-8", xml_declaration=False)
 
 

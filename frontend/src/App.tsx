@@ -17,14 +17,18 @@ const AppContent: React.FC = () => {
   const [activeAlbumId, setActiveAlbumId] = useState<number | null>(null);
   const [importSelection, setImportSelection] = useState<ImportSelection | undefined>(undefined);
   const [showImport, setShowImport] = useState(false);
+  const [homeError, setHomeError] = useState(false);
 
   const refreshHome = useCallback(async () => {
     try {
       const [h, list] = await Promise.all([api.health(), api.listAlbums()]);
       setHealth(h);
       setAlbums(list);
+      setHomeError(false);
     } catch {
-      // backend still starting up
+      // Backend may still be starting up; the banner offers a retry
+      // and the 2.5s poll keeps trying in the background.
+      setHomeError(true);
     }
   }, []);
 
@@ -82,6 +86,8 @@ const AppContent: React.FC = () => {
       <HomeScreen
         albums={albums}
         health={health}
+        homeError={homeError}
+        onRetryHome={refreshHome}
         onOpenAlbum={setActiveAlbumId}
         onDeleteAlbum={handleDeleteAlbum}
         onCancelAlbum={handleCancelAlbum}

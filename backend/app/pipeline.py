@@ -360,6 +360,27 @@ def run_album_pipeline_sync(
                 )
                 return
             error_message = f"Falha na análise de {failed} de {total} fotografias."
+            if analyzed > 0:
+                # Partial success is usable: ready with a warning, not error.
+                database.update_album_status(
+                    album_id,
+                    "ready",
+                    analyzed_photos=analyzed,
+                    error_message=error_message,
+                )
+                _emit(
+                    album_id,
+                    {
+                        "type": "complete",
+                        "status": "ready",
+                        "warning": error_message,
+                        "analyzed": analyzed,
+                        "failed": failed,
+                        "total": total,
+                        "album_id": album_id,
+                    },
+                )
+                return
             database.update_album_status(
                 album_id,
                 "error",
@@ -564,6 +585,26 @@ def run_album_reanalysis_sync(
         recompute_album_cull(album_id, settings, analyzed_only=True)
         if failed:
             error_message = f"Falha na reanálise de {failed} de {total} fotografias."
+            if analyzed > 0:
+                database.update_album_status(
+                    album_id,
+                    "ready",
+                    analyzed_photos=analyzed,
+                    error_message=error_message,
+                )
+                _emit(
+                    album_id,
+                    {
+                        "type": "complete",
+                        "status": "ready",
+                        "warning": error_message,
+                        "analyzed": analyzed,
+                        "failed": failed,
+                        "total": total,
+                        "album_id": album_id,
+                    },
+                )
+                return
             database.update_album_status(
                 album_id,
                 "error",
