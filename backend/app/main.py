@@ -272,6 +272,7 @@ def create_album(req: CreateAlbumRequest) -> AlbumSummary:
         include_subfolders=req.include_subfolders,
         settings=req.settings,
         selected_files=selected_files or None,
+        scanned_items=scanned_preview,
     )
     album = database.get_album(album_id)
     assert album is not None

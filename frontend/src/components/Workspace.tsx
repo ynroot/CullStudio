@@ -67,35 +67,87 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
 
   const refreshTimer = useRef<number | null>(null);
   const gridScrollTop = useRef(0);
+  // During analysis the full photo list is the expensive payload
+  // (megabytes for a large album). Refresh it at most every 10s, or
+  // sooner once a material number of new photos has been analyzed;
+  // the album summary (counts/status) stays fresh on every poll.
+  const lastPhotosFetchAt = useRef(0);
+  const lastPhotosAnalyzed = useRef(0);
+  // Local rating/flag/color patches not yet confirmed by the server,
+  // re-applied over any photo reload that raced with them.
+  const dirtyPatches = useRef(
+    new Map<number, { rating?: number; color_label?: ColorLabel; user_flag?: UserFlag }>()
+  );
+
+  const applyPhotos = useCallback((phs: Photo[]) => {
+    const merged = dirtyPatches.current.size
+      ? phs.map((p) => {
+          const patch = dirtyPatches.current.get(p.id);
+          return patch ? { ...p, ...patch } : p;
+        })
+      : phs;
+    setPhotos(merged);
+    setSelectedId((prev) => {
+      if (prev && merged.some((p) => p.id === prev)) return prev;
+      return merged[0]?.id ?? null;
+    });
+  }, []);
+
+  const loadPhotos = useCallback(async () => {
+    const phs = await api.getPhotos(albumId);
+    lastPhotosFetchAt.current = Date.now();
+    applyPhotos(phs);
+    return phs;
+  }, [albumId, applyPhotos]);
 
   const loadData = useCallback(async () => {
     const [alb, phs] = await Promise.all([
       api.getAlbum(albumId),
       api.getPhotos(albumId),
     ]);
+    lastPhotosFetchAt.current = Date.now();
+    lastPhotosAnalyzed.current = alb.analyzed_photos;
     setAlbum(alb);
-    setPhotos(phs);
-    setSelectedId((prev) => {
-      if (prev && phs.some((p) => p.id === prev)) return prev;
-      return phs[0]?.id ?? null;
-    });
-  }, [albumId]);
+    applyPhotos(phs);
+  }, [albumId, applyPhotos]);
+
+  const maybeRefreshPhotos = useCallback(
+    async (analyzed: number, total: number) => {
+      const now = Date.now();
+      const materialJump = Math.max(50, Math.floor(total * 0.05));
+      const dueByTime = now - lastPhotosFetchAt.current >= 10000;
+      const dueByProgress = analyzed - lastPhotosAnalyzed.current >= materialJump;
+      if (!dueByTime && !dueByProgress) return;
+      lastPhotosFetchAt.current = now;
+      lastPhotosAnalyzed.current = analyzed;
+      await loadPhotos();
+    },
+    [loadPhotos]
+  );
 
   useEffect(() => {
     getApiBase().then(setApiBase);
     loadData();
   }, [loadData]);
 
-  // Poll gently while scanning/analyzing as backup to WebSocket
+  // Poll only the album summary while scanning/analyzing as backup to
+  // the WebSocket; photos refresh on the slower cadence above, and a
+  // status transition triggers one full reload.
   useEffect(() => {
     if (!album || (album.status !== "scanning" && album.status !== "analyzing")) {
       return;
     }
-    const id = window.setInterval(() => {
-      loadData();
+    const id = window.setInterval(async () => {
+      const alb = await api.getAlbum(albumId);
+      setAlbum(alb);
+      if (alb.status !== "scanning" && alb.status !== "analyzing") {
+        loadData();
+      } else {
+        maybeRefreshPhotos(alb.analyzed_photos, alb.total_photos);
+      }
     }, 2000);
     return () => window.clearInterval(id);
-  }, [album?.status, loadData]);
+  }, [album?.status, albumId, loadData, maybeRefreshPhotos]);
 
   const handleSocketEvent = useCallback(
     (ev: SocketProgressEvent) => {
@@ -113,7 +165,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         if (!refreshTimer.current) {
           refreshTimer.current = window.setTimeout(() => {
             refreshTimer.current = null;
-            loadData();
+            maybeRefreshPhotos(ev.analyzed ?? 0, ev.total ?? 0);
           }, 1200);
         }
       } else if (ev.type === "error") {
@@ -123,7 +175,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         loadData();
       }
     },
-    [loadData, t]
+    [loadData, maybeRefreshPhotos, t]
   );
 
   useAlbumSocket(albumId, handleSocketEvent);
@@ -201,10 +253,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
       photoId: number,
       patch: { rating?: number; color_label?: ColorLabel; user_flag?: UserFlag }
     ) => {
+      dirtyPatches.current.set(photoId, {
+        ...dirtyPatches.current.get(photoId),
+        ...patch,
+      });
       setPhotos((prev) =>
         prev.map((p) => (p.id === photoId ? { ...p, ...patch } : p))
       );
-      await api.batchUpdatePhotos(albumId, { photo_ids: [photoId], ...patch });
+      try {
+        await api.batchUpdatePhotos(albumId, { photo_ids: [photoId], ...patch });
+      } finally {
+        dirtyPatches.current.delete(photoId);
+      }
     },
     [albumId]
   );
@@ -259,6 +319,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
       setSelectedId(filteredPhotos[nextIdx].id);
     },
     [filteredPhotos, activePhoto?.id]
+  );
+
+  const openLoupeForPhoto = useCallback((photoId: number) => {
+    setSelectedId(photoId);
+    setViewMode("loupe");
+  }, []);
+
+  const setPhotoFlag = useCallback(
+    (photoId: number, flag: UserFlag) => {
+      updatePhotoPatch(photoId, { user_flag: flag });
+    },
+    [updatePhotoPatch]
   );
 
   const toggleStack = useCallback((stackId: number) => {
@@ -482,16 +554,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
                 gridScrollTop.current = scrollTop;
               }}
               onSelectPhoto={setSelectedId}
-              onDoubleClickPhoto={(pid) => {
-                setSelectedId(pid);
-                setViewMode("loupe");
-              }}
+              onDoubleClickPhoto={openLoupeForPhoto}
               onToggleStack={toggleStack}
               onCompareStack={openCompareForPhoto}
               onToggleCompareSelection={toggleCompareSelection}
               onCompareSelected={compareSelectedPhotos}
               onClearCompareSelection={() => setCompareSelectionIds([])}
-              onSetFlag={(pid, flag) => updatePhotoPatch(pid, { user_flag: flag })}
+              onSetFlag={setPhotoFlag}
               onRemoveSelected={() => {
                 setSendFilesToTrash(false);
                 setOperationError(null);
