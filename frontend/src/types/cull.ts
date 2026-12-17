@@ -327,7 +327,17 @@ declare global {
       isElectron: boolean;
       getBackendUrl: () => Promise<string>;
       getBackendToken: () => Promise<string | null>;
-      getAppInfo: () => Promise<{ name: string; version: string; platform: string; arch: string }>;
+      getAppInfo: () => Promise<{
+        name: string;
+        version: string;
+        platform: string;
+        arch: string;
+        dataDir: string;
+        cacheDir: string;
+      }>;
+      setStartAtLogin: (enabled: boolean) => Promise<boolean>;
+      clearCache: () => Promise<boolean>;
+      openDataFolder: () => Promise<boolean>;
       onOpenPreferences: (callback: () => void) => () => void;
       selectFolder: (title?: string) => Promise<string | null>;
       selectPhotos: (title?: string) => Promise<string[] | null>;

@@ -13,12 +13,12 @@ import {
 export interface AppPreferences {
   language: "system" | "pt" | "en" | "fr";
   reopenLastAlbum: boolean;
-  confirmTrash: boolean;
   includeSubfolders: boolean;
   preserveFolderStructure: boolean;
   includePairedRaw: boolean;
   externalApp: "Adobe Lightroom Classic" | "Capture One";
-  autoCheckUpdates: boolean;
+  startAtLogin: boolean;
+  showDiagnosticInfo: boolean;
   defaultCulling: CullingSettings;
 }
 
@@ -27,12 +27,12 @@ const STORAGE_KEY = "cullstudio.app-preferences.v1";
 export const DEFAULT_PREFERENCES: AppPreferences = {
   language: "system",
   reopenLastAlbum: false,
-  confirmTrash: true,
   includeSubfolders: true,
   preserveFolderStructure: false,
   includePairedRaw: true,
   externalApp: "Adobe Lightroom Classic",
-  autoCheckUpdates: false,
+  startAtLogin: false,
+  showDiagnosticInfo: false,
   defaultCulling: { ...DEFAULT_SETTINGS },
 };
 
@@ -65,7 +65,14 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ onClose, onS
     const saved = loadAppPreferences();
     return { ...saved, language: languagePreference };
   });
-  const [appInfo, setAppInfo] = useState<{ version: string; platform: string; arch: string } | null>(null);
+  const [appInfo, setAppInfo] = useState<{
+    version: string;
+    platform: string;
+    arch: string;
+    dataDir: string;
+    cacheDir: string;
+  } | null>(null);
+  const [cacheCleared, setCacheCleared] = useState(false);
 
   useEffect(() => {
     window.cullAPI?.getAppInfo().then((info) => setAppInfo(info)).catch(() => undefined);
@@ -85,6 +92,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ onClose, onS
   const handleSave = () => {
     setPreference(preferences.language);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+    window.cullAPI?.setStartAtLogin(preferences.startAtLogin).catch(() => undefined);
     onSave(preferences);
   };
 
@@ -147,8 +155,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ onClose, onS
             <div className="mt-3 space-y-2">
               {([
                 ["reopenLastAlbum", "Reabrir o último álbum"],
-                ["confirmTrash", "Confirmar antes de enviar ficheiros para a Lixeira"],
-                ["autoCheckUpdates", "Verificar atualizações manualmente"],
+                ["startAtLogin", "Abrir CullStudio ao iniciar sessão"],
+                ["showDiagnosticInfo", "Mostrar informações técnicas nas Preferências"],
               ] as const).map(([key, label]) => (
                 <label key={key} className="flex items-center gap-2 text-xs text-zinc-300">
                   <input
@@ -256,12 +264,36 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ onClose, onS
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">{t("Privacidade e armazenamento")}</h3>
             <p className="rounded-xl border border-zinc-800 bg-[#0d0f14] px-3 py-2 text-xs leading-5 text-zinc-400">
               {t("O processamento, o catálogo e as correções permanecem neste computador. Nenhuma fotografia é enviada para a cloud.")}{" "}
-              {appInfo && (
+              {preferences.showDiagnosticInfo && appInfo && (
                 <span className="block pt-1 text-zinc-500">
                   {t("Versão {version} · {platform}/{arch}", appInfo)}
+                  <span className="block break-all">{appInfo.dataDir}</span>
+                  <span className="block break-all">{appInfo.cacheDir}</span>
                 </span>
               )}
             </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => window.cullAPI?.openDataFolder().catch(() => undefined)}
+                className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-800"
+              >
+                {t("Abrir pasta de dados")}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const cleared = await window.cullAPI?.clearCache();
+                  setCacheCleared(cleared === true);
+                }}
+                className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-800"
+              >
+                {t("Limpar cache de miniaturas")}
+              </button>
+              {cacheCleared && (
+                <span className="self-center text-xs text-emerald-400">{t("Cache limpa")}</span>
+              )}
+            </div>
           </section>
         </div>
 

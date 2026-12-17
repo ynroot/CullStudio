@@ -10,7 +10,17 @@ export interface CullElectronAPI {
   isElectron: boolean;
   getBackendUrl: () => Promise<string>;
   getBackendToken: () => Promise<string | null>;
-  getAppInfo: () => Promise<{ name: string; version: string; platform: string; arch: string }>;
+  getAppInfo: () => Promise<{
+    name: string;
+    version: string;
+    platform: string;
+    arch: string;
+    dataDir: string;
+    cacheDir: string;
+  }>;
+  setStartAtLogin: (enabled: boolean) => Promise<boolean>;
+  clearCache: () => Promise<boolean>;
+  openDataFolder: () => Promise<boolean>;
   onOpenPreferences: (callback: () => void) => () => void;
   selectFolder: (title?: string) => Promise<string | null>;
   selectPhotos: (title?: string) => Promise<string[] | null>;
@@ -25,6 +35,9 @@ const api: CullElectronAPI = {
   getBackendUrl: () => ipcRenderer.invoke("cull:get-backend-url"),
   getBackendToken: () => ipcRenderer.invoke("cull:get-backend-token"),
   getAppInfo: () => ipcRenderer.invoke("cull:get-app-info"),
+  setStartAtLogin: (enabled) => ipcRenderer.invoke("cull:set-start-at-login", enabled),
+  clearCache: () => ipcRenderer.invoke("cull:clear-cache"),
+  openDataFolder: () => ipcRenderer.invoke("cull:open-data-folder"),
   onOpenPreferences: (callback) => {
     const listener = () => callback();
     ipcRenderer.on("cull:open-preferences", listener);

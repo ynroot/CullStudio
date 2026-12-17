@@ -91,45 +91,45 @@ const AppContent: React.FC = () => {
     setHealth((prev) => (prev ? { ...prev, ai: res.ai } : { ok: true, ai: res.ai }));
   };
 
-  if (activeAlbumId !== null) {
-    return (
-      <Workspace
-        albumId={activeAlbumId}
-        onBack={() => {
-          setActiveAlbumId(null);
-          refreshHome();
-        }}
-      />
-    );
-  }
-
   return (
     <>
-      <HomeScreen
-        albums={albums}
-        health={health}
-        homeError={homeError}
-        onRetryHome={refreshHome}
-        onOpenAlbum={setActiveAlbumId}
-        onDeleteAlbum={handleDeleteAlbum}
-        onCancelAlbum={handleCancelAlbum}
-        onOpenImport={(selection) => {
-          setImportSelection(selection);
-          setShowImport(true);
-        }}
-        onWarmupModels={handleWarmup}
-      />
-
-      {showImport && (
-        <ImportModal
-          initialFolder={importSelection?.folderPath}
-          initialSelectedFiles={importSelection?.selectedFiles}
-          onClose={() => {
-            setShowImport(false);
-            setImportSelection(undefined);
+      {activeAlbumId !== null ? (
+        <Workspace
+          albumId={activeAlbumId}
+          onBack={() => {
+            setActiveAlbumId(null);
+            refreshHome();
           }}
-          onSubmit={handleCreateAlbum}
         />
+      ) : (
+        <>
+          <HomeScreen
+            albums={albums}
+            health={health}
+            homeError={homeError}
+            onRetryHome={refreshHome}
+            onOpenAlbum={setActiveAlbumId}
+            onDeleteAlbum={handleDeleteAlbum}
+            onCancelAlbum={handleCancelAlbum}
+            onOpenImport={(selection) => {
+              setImportSelection(selection);
+              setShowImport(true);
+            }}
+            onWarmupModels={handleWarmup}
+          />
+
+          {showImport && (
+            <ImportModal
+              initialFolder={importSelection?.folderPath}
+              initialSelectedFiles={importSelection?.selectedFiles}
+              onClose={() => {
+                setShowImport(false);
+                setImportSelection(undefined);
+              }}
+              onSubmit={handleCreateAlbum}
+            />
+          )}
+        </>
       )}
 
       {showPreferences && (

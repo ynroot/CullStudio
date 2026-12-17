@@ -6,6 +6,9 @@ const api = {
     getBackendUrl: () => electron_1.ipcRenderer.invoke("cull:get-backend-url"),
     getBackendToken: () => electron_1.ipcRenderer.invoke("cull:get-backend-token"),
     getAppInfo: () => electron_1.ipcRenderer.invoke("cull:get-app-info"),
+    setStartAtLogin: (enabled) => electron_1.ipcRenderer.invoke("cull:set-start-at-login", enabled),
+    clearCache: () => electron_1.ipcRenderer.invoke("cull:clear-cache"),
+    openDataFolder: () => electron_1.ipcRenderer.invoke("cull:open-data-folder"),
     onOpenPreferences: (callback) => {
         const listener = () => callback();
         electron_1.ipcRenderer.on("cull:open-preferences", listener);

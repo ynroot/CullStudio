@@ -16,6 +16,7 @@ let backendProcess: ChildProcess | null = null;
 // spawn, which runs without a token by design (developer workflow only).
 let backendToken: string | null = null;
 let isQuitting = false;
+let backendStarting = false;
 
 const DEV_URL = "http://127.0.0.1:5173";
 
@@ -123,6 +124,7 @@ async function ensureBackendRunning(): Promise<void> {
   }
 
   backendToken = randomBytes(32).toString("hex");
+  backendStarting = true;
   const launch = { error: null as Error | null };
   backendProcess = spawn(command, args, {
     cwd,
@@ -144,7 +146,7 @@ async function ensureBackendRunning(): Promise<void> {
     const wasRunning = backendProcess !== null;
     backendProcess = null;
     backendToken = null;
-    if (wasRunning && !isQuitting && mainWindow) {
+    if (wasRunning && !isQuitting && mainWindow && !backendStarting) {
       dialog.showErrorBox(
         "CullStudio backend stopped",
         `The local backend exited unexpectedly (code ${code ?? "unknown"}). ` +
@@ -154,12 +156,17 @@ async function ensureBackendRunning(): Promise<void> {
   });
 
   for (let i = 0; i < 60; i++) {
-    if (await checkUrlReady(`${BACKEND_URL}/api/health`)) return;
+    if (await checkUrlReady(`${BACKEND_URL}/api/health`)) {
+      backendStarting = false;
+      return;
+    }
     if (launch.error) {
+      backendStarting = false;
       throw new Error(`Could not start the backend: ${launch.error.message}`);
     }
     await new Promise((r) => setTimeout(r, 300));
   }
+  backendStarting = false;
   throw new Error("The CullStudio backend did not become ready.");
 }
 
@@ -296,12 +303,39 @@ ipcMain.handle("cull:get-backend-token", (event) => {
 
 ipcMain.handle("cull:get-app-info", (event) => {
   assertTrustedSender(event);
+  const dataDir = path.join(app.getPath("home"), ".cullstudio");
   return {
     name: app.name,
     version: app.getVersion(),
     platform: process.platform,
     arch: process.arch,
+    dataDir,
+    cacheDir: path.join(dataDir, "cache"),
   };
+});
+
+ipcMain.handle("cull:set-start-at-login", (event, enabled: unknown) => {
+  assertTrustedSender(event);
+  app.setLoginItemSettings({
+    openAtLogin: enabled === true,
+  });
+  return app.getLoginItemSettings().openAtLogin;
+});
+
+ipcMain.handle("cull:clear-cache", async (event) => {
+  assertTrustedSender(event);
+  const cacheDir = path.join(app.getPath("home"), ".cullstudio", "cache");
+  await fs.promises.rm(cacheDir, { recursive: true, force: true });
+  await fs.promises.mkdir(cacheDir, { recursive: true });
+  return true;
+});
+
+ipcMain.handle("cull:open-data-folder", async (event) => {
+  assertTrustedSender(event);
+  const dataDir = path.join(app.getPath("home"), ".cullstudio");
+  await fs.promises.mkdir(dataDir, { recursive: true });
+  await shell.openPath(dataDir);
+  return true;
 });
 
 const PHOTO_EXTENSIONS = [
