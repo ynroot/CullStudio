@@ -21,6 +21,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [mode, setMode] = useState<"xmp_sidecar" | "copy_selected" | "move_selected">("xmp_sidecar");
   const [filterScope, setFilterScope] = useState<"selected_or_picked" | "rating_gte_1">("selected_or_picked");
   const [destFolder, setDestFolder] = useState("");
+  const [preserveFolderStructure, setPreserveFolderStructure] = useState(false);
   const [includePairedRaw, setIncludePairedRaw] = useState(true);
   const [writeXmpForAll, setWriteXmpForAll] = useState(true);
   const [running, setRunning] = useState(false);
@@ -47,6 +48,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       const res = await api.exportAlbum(album.id, {
         mode,
         destination_folder: mode === "xmp_sidecar" ? undefined : destFolder.trim(),
+        preserve_folder_structure: mode !== "xmp_sidecar" && preserveFolderStructure,
         include_paired_raw: includePairedRaw,
         filter_scope: filterScope,
         write_xmp_for_all: writeXmpForAll,
@@ -162,6 +164,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 )}
               </div>
             </div>
+          )}
+
+          {mode !== "xmp_sidecar" && (
+            <label className="flex items-start gap-2 text-xs text-zinc-300">
+              <input
+                type="checkbox"
+                checked={preserveFolderStructure}
+                onChange={(e) => setPreserveFolderStructure(e.target.checked)}
+                className="mt-0.5 rounded border-zinc-700 bg-zinc-900 text-emerald-500"
+              />
+              <span>
+                <span className="block font-medium text-zinc-200">
+                  {t("Preservar estrutura de subpastas da origem")}
+                </span>
+                <span className="mt-0.5 block text-[11px] text-zinc-400">
+                  {t("Mantém no destino os caminhos relativos à pasta de origem; desativado, exporta tudo numa só pasta.")}
+                </span>
+              </span>
+            </label>
           )}
 
           <div>

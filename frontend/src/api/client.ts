@@ -156,6 +156,7 @@ export const api = {
     payload: {
       mode: "xmp_sidecar" | "copy_selected" | "move_selected";
       destination_folder?: string;
+      preserve_folder_structure: boolean;
       include_paired_raw: boolean;
       filter_scope: "selected_or_picked" | "rating_gte_1" | "custom_ids";
       photo_ids?: number[];

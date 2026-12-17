@@ -456,6 +456,7 @@ def export_album(album_id: int, req: ExportRequest) -> Dict[str, Any]:
             photos,
             req,
             on_move=persist_moved_photo_paths if req.mode == "move_selected" else None,
+            source_folder=album.folder_path,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

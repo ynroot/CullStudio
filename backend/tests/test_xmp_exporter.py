@@ -180,6 +180,63 @@ def test_copy_falls_back_to_atomic_rename_when_destination_has_no_hardlinks(
     assert result["files_transferred"] == 1
 
 
+def test_copy_preserves_source_subfolders_for_media_raw_and_xmp(tmp_path: Path):
+    source_root = tmp_path / "shoot"
+    photo_dir = source_root / "2026" / "ceremony"
+    raw_dir = source_root / "2026" / "raw"
+    destination = tmp_path / "keepers"
+    photo_dir.mkdir(parents=True)
+    raw_dir.mkdir(parents=True)
+    jpg = photo_dir / "IMG_001.jpg"
+    raw = raw_dir / "IMG_001.CR3"
+    jpg.write_bytes(b"jpg")
+    raw.write_bytes(b"raw")
+
+    result = export_photos(
+        [_make_photo(1, jpg, "selected", raw)],
+        ExportRequest(
+            mode="copy_selected",
+            destination_folder=str(destination),
+            include_paired_raw=True,
+            preserve_folder_structure=True,
+            write_xmp_for_all=False,
+        ),
+        source_folder=str(source_root),
+    )
+
+    copied_jpg = destination / "2026" / "ceremony" / "IMG_001.jpg"
+    copied_raw = destination / "2026" / "raw" / "IMG_001.CR3"
+    assert copied_jpg.read_bytes() == b"jpg"
+    assert copied_raw.read_bytes() == b"raw"
+    assert copied_jpg.with_suffix(".xmp").exists()
+    assert copied_raw.with_suffix(".xmp").exists()
+    assert result["exported_paths"] == [str(copied_jpg), str(copied_raw)]
+
+
+def test_copy_preserve_structure_rejects_files_outside_source_folder(tmp_path: Path):
+    source_root = tmp_path / "shoot"
+    outside = tmp_path / "outside" / "photo.jpg"
+    source_root.mkdir()
+    outside.parent.mkdir()
+    outside.write_bytes(b"photo")
+    destination = tmp_path / "keepers"
+
+    with pytest.raises(ValueError, match="não está dentro da pasta de origem"):
+        export_photos(
+            [_make_photo(1, outside, "selected")],
+            ExportRequest(
+                mode="copy_selected",
+                destination_folder=str(destination),
+                preserve_folder_structure=True,
+                write_xmp_for_all=False,
+            ),
+            source_folder=str(source_root),
+        )
+
+    assert not outside.with_suffix(".xmp").exists()
+    assert not destination.exists()
+
+
 def test_move_updates_album_paths_before_removing_sources(tmp_path: Path):
     source_dir = tmp_path / "shoot"
     destination = tmp_path / "keepers"

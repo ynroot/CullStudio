@@ -16,7 +16,7 @@ CullStudio is a desktop app for reviewing photo shoots and using AI-assisted pho
 - Reanalyze existing albums to refresh scene, face, and photo-quality analysis without replacing ratings or manual flags.
 - Correct a photo's scene category or person/face presence; corrections are stored locally and used to suggest labels for highly similar photos.
 - Automatic scene detection compares multiple text descriptions per category; its displayed confidence is a relative model score, not a calibrated probability.
-- Export XMP sidecars or copy/move selected photos.
+- Export XMP sidecars or copy/move selected photos, optionally preserving their source subfolder structure.
 - Keep the photo catalog and processing on the local computer.
 - Choose Portuguese, English, or French; by default the interface follows the system language.
 - Use the matching light/dark CullStudio icon in the home screen and desktop window/dock as the operating system appearance changes.

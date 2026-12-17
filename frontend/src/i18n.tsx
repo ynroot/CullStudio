@@ -362,6 +362,9 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "Mover Selecionadas": "Move selected",
     "Move keepers + XMP para pasta final": "Move keepers + XMP to the destination folder",
     "Pasta de Destino": "Destination folder",
+    "Preservar estrutura de subpastas da origem": "Preserve source subfolder structure",
+    "Mantém no destino os caminhos relativos à pasta de origem; desativado, exporta tudo numa só pasta.":
+      "Keeps each file's path relative to the album source folder; off exports everything into one flat folder.",
     "Procurar": "Browse",
     "Quais fotos incluir?": "Which photos should be included?",
     "Selecionadas IA + Picks Manuais ({count} fotos)": "AI keepers + manual picks ({count} photos)",
@@ -718,6 +721,9 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "Mover Selecionadas": "Déplacer la sélection",
     "Move keepers + XMP para pasta final": "Déplacer les photos retenues et les XMP vers le dossier final",
     "Pasta de Destino": "Dossier de destination",
+    "Preservar estrutura de subpastas da origem": "Préserver l’arborescence des sous-dossiers",
+    "Mantém no destino os caminhos relativos à pasta de origem; desativado, exporta tudo numa só pasta.":
+      "Conserve les chemins relatifs au dossier source de l’album ; désactivé, exporte tout dans un seul dossier.",
     "Procurar": "Parcourir",
     "Quais fotos incluir?": "Quelles photos inclure ?",
     "Selecionadas IA + Picks Manuais ({count} fotos)": "Photos retenues par l’IA + choix manuels ({count} photos)",

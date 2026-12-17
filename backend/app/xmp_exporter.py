@@ -119,6 +119,7 @@ def export_photos(
     photos: List[PhotoOut],
     req: ExportRequest,
     on_move: Optional[Callable[[Dict[int, Tuple[str, Optional[str]]]], None]] = None,
+    source_folder: Optional[str] = None,
 ) -> Dict[str, object]:
     targets = _filter_target_photos(photos, req)
     xmp_pool = photos if req.write_xmp_for_all else targets
@@ -158,12 +159,29 @@ def export_photos(
         media_destinations: Dict[Path, Path] = {}
         media_sources: set[Path] = set()
         sidecar_sources: set[Path] = set()
+        source_root: Optional[Path] = None
+
+        if req.preserve_folder_structure:
+            if not source_folder:
+                raise ValueError("A pasta de origem é obrigatória para preservar a estrutura.")
+            source_root = Path(source_folder).expanduser().resolve()
+            if not source_root.is_dir():
+                raise ValueError(f"A pasta de origem não foi encontrada: {source_root}")
 
         def add_transfer(source: Path, is_media: bool) -> Path:
             if not source.is_file() and source not in xmp_updates:
                 raise ValueError(f"Ficheiro de origem não encontrado: {source}")
             source_key = source.resolve()
-            destination = destination_dir / source.name
+            if source_root is None:
+                relative_path = Path(source.name)
+            else:
+                try:
+                    relative_path = source.resolve().relative_to(source_root)
+                except ValueError as exc:
+                    raise ValueError(
+                        f"O ficheiro não está dentro da pasta de origem: {source}"
+                    ) from exc
+            destination = destination_dir / relative_path
             previous = source_destinations.get(destination)
             if previous is not None and previous != source_key:
                 raise ValueError(f"Vários ficheiros têm o mesmo nome de destino: {destination}")
@@ -225,6 +243,7 @@ def export_photos(
                     staged.append((stage_path, destination, is_media))
 
                 for stage_path, destination, _is_media in staged:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
                     try:
                         os.link(stage_path, destination)
                     except OSError as exc:

@@ -188,6 +188,7 @@ class PhotoCorrectionRequest(BaseModel):
 class ExportRequest(BaseModel):
     mode: Literal["xmp_sidecar", "copy_selected", "move_selected"] = "xmp_sidecar"
     destination_folder: Optional[str] = None
+    preserve_folder_structure: bool = False
     include_paired_raw: bool = True
     filter_scope: Literal["selected_or_picked", "rating_gte_1", "custom_ids"] = "selected_or_picked"
     photo_ids: Optional[List[int]] = Field(None, max_length=20000)
