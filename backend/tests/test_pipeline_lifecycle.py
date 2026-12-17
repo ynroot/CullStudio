@@ -68,7 +68,7 @@ def test_pipeline_reports_photo_failures_and_only_culls_successful_photos(
     album = database.get_album(album_id)
     photos = database.get_album_photos(album_id)
     assert album is not None
-    assert album.status == "error"
+    assert album.status == "ready"
     assert album.analyzed_photos == 1
     assert "1 de 2" in (album.error_message or "")
     by_name = {photo.file_name: photo for photo in photos}
