@@ -35,6 +35,7 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 const electron_1 = require("electron");
 const child_process_1 = require("child_process");
+const crypto_1 = require("crypto");
 const fs = __importStar(require("fs"));
 const http = __importStar(require("http"));
 const path = __importStar(require("path"));
@@ -43,6 +44,30 @@ const BACKEND_PORT = 8765;
 const BACKEND_URL = `http://${BACKEND_HOST}:${BACKEND_PORT}`;
 let mainWindow = null;
 let backendProcess = null;
+// Per-launch secret shared only with the backend process we spawn and with
+// our own renderer (via IPC). Null when reusing a dev backend we did not
+// spawn, which runs without a token by design (developer workflow only).
+let backendToken = null;
+let isQuitting = false;
+const DEV_URL = "http://127.0.0.1:5173";
+function isTrustedUrl(rawUrl) {
+    try {
+        const url = new URL(rawUrl);
+        if (url.protocol === "file:")
+            return true;
+        // The Vite dev server is only trusted in unpackaged builds.
+        return !electron_1.app.isPackaged && url.origin === DEV_URL;
+    }
+    catch {
+        return false;
+    }
+}
+function assertTrustedSender(event) {
+    const senderUrl = event.senderFrame?.url ?? "";
+    if (!mainWindow || event.sender !== mainWindow.webContents || !isTrustedUrl(senderUrl)) {
+        throw new Error("Blocked IPC call from an untrusted sender.");
+    }
+}
 function updateAppIcon() {
     const fileName = electron_1.nativeTheme.shouldUseDarkColors ? "darkMode.png" : "clairMode.png";
     const iconRoot = electron_1.app.isPackaged
@@ -58,7 +83,7 @@ function updateAppIcon() {
 }
 function checkUrlReady(url) {
     return new Promise((resolve) => {
-        const req = http.get(url, (res) => {
+        const req = http.get(url, backendToken ? { headers: { "X-CullStudio-Token": backendToken } } : {}, (res) => {
             res.resume();
             resolve((res.statusCode ?? 500) < 500);
         });
@@ -71,8 +96,15 @@ function checkUrlReady(url) {
 }
 async function ensureBackendRunning() {
     const alreadyUp = await checkUrlReady(`${BACKEND_URL}/api/health`);
-    if (alreadyUp)
-        return;
+    if (alreadyUp) {
+        if (electron_1.app.isPackaged) {
+            // Something we did not start is answering on the backend port.
+            // Refuse to trust it: it could be any local process.
+            throw new Error(`Port ${BACKEND_PORT} is already in use by another process. ` +
+                "Close it and reopen CullStudio.");
+        }
+        return; // Dev workflow: reuse the manually started backend.
+    }
     const projectRoot = path.resolve(__dirname, "..");
     let command;
     let args;
@@ -104,17 +136,31 @@ async function ensureBackendRunning() {
         ];
         cwd = backendDir;
     }
+    backendToken = (0, crypto_1.randomBytes)(32).toString("hex");
     const launch = { error: null };
     backendProcess = (0, child_process_1.spawn)(command, args, {
         cwd,
         stdio: "pipe",
         windowsHide: true,
-        env: { ...process.env, PYTHONUNBUFFERED: "1" },
+        env: {
+            ...process.env,
+            PYTHONUNBUFFERED: "1",
+            CULLSTUDIO_API_TOKEN: backendToken,
+        },
     });
     backendProcess.stdout?.on("data", (d) => process.stdout.write(`[backend] ${d}`));
     backendProcess.stderr?.on("data", (d) => process.stderr.write(`[backend] ${d}`));
     backendProcess.once("error", (error) => {
         launch.error = error;
+    });
+    backendProcess.once("exit", (code) => {
+        const wasRunning = backendProcess !== null;
+        backendProcess = null;
+        backendToken = null;
+        if (wasRunning && !isQuitting && mainWindow) {
+            electron_1.dialog.showErrorBox("CullStudio backend stopped", `The local backend exited unexpectedly (code ${code ?? "unknown"}). ` +
+                "Please restart CullStudio.");
+        }
     });
     for (let i = 0; i < 60; i++) {
         if (await checkUrlReady(`${BACKEND_URL}/api/health`))
@@ -146,12 +192,19 @@ async function createWindow() {
             contextIsolation: true,
             nodeIntegration: false,
             webSecurity: true,
+            sandbox: true,
         },
     });
     updateAppIcon();
-    const devUrl = "http://127.0.0.1:5173";
-    if (await checkUrlReady(devUrl)) {
-        await mainWindow.loadURL(devUrl);
+    // The renderer must never navigate away or open new windows: it only
+    // ever shows our own UI (packaged files, or the Vite dev server in dev).
+    mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    mainWindow.webContents.on("will-navigate", (event, url) => {
+        if (!isTrustedUrl(url))
+            event.preventDefault();
+    });
+    if (!electron_1.app.isPackaged && (await checkUrlReady(DEV_URL))) {
+        await mainWindow.loadURL(DEV_URL);
     }
     else {
         const prodHtml = path.resolve(__dirname, "..", "frontend", "dist", "index.html");
@@ -161,7 +214,14 @@ async function createWindow() {
         mainWindow = null;
     });
 }
-electron_1.ipcMain.handle("cull:get-backend-url", () => BACKEND_URL);
+electron_1.ipcMain.handle("cull:get-backend-url", (event) => {
+    assertTrustedSender(event);
+    return BACKEND_URL;
+});
+electron_1.ipcMain.handle("cull:get-backend-token", (event) => {
+    assertTrustedSender(event);
+    return backendToken;
+});
 const PHOTO_EXTENSIONS = [
     "cr2", "cr3", "nef", "nrw", "arw", "sr2", "srf",
     "raf", "orf", "rw2", "pef", "dng", "srw", "iiq",
@@ -185,7 +245,8 @@ function commonParentDir(paths) {
     const joined = common.join(path.sep);
     return joined || path.sep;
 }
-electron_1.ipcMain.handle("cull:select-folder", async (_event, title) => {
+electron_1.ipcMain.handle("cull:select-folder", async (event, title) => {
+    assertTrustedSender(event);
     const win = mainWindow ?? electron_1.BrowserWindow.getFocusedWindow();
     const res = await electron_1.dialog.showOpenDialog(win, {
         title: title || "Selecionar Pasta de Fotografias",
@@ -195,7 +256,8 @@ electron_1.ipcMain.handle("cull:select-folder", async (_event, title) => {
         return null;
     return res.filePaths[0];
 });
-electron_1.ipcMain.handle("cull:select-photos", async (_event, title) => {
+electron_1.ipcMain.handle("cull:select-photos", async (event, title) => {
+    assertTrustedSender(event);
     const win = mainWindow ?? electron_1.BrowserWindow.getFocusedWindow();
     const res = await electron_1.dialog.showOpenDialog(win, {
         title: title || "Selecionar Fotografias",
@@ -209,8 +271,11 @@ electron_1.ipcMain.handle("cull:select-photos", async (_event, title) => {
         return null;
     return res.filePaths;
 });
-electron_1.ipcMain.handle("cull:resolve-paths", async (_event, rawPaths) => {
-    const valid = (rawPaths || []).filter((p) => typeof p === "string" && p.length > 0 && fs.existsSync(p));
+electron_1.ipcMain.handle("cull:resolve-paths", async (event, rawPaths) => {
+    assertTrustedSender(event);
+    const valid = (Array.isArray(rawPaths) ? rawPaths : [])
+        .slice(0, 5000)
+        .filter((p) => typeof p === "string" && p.length > 0 && fs.existsSync(p));
     if (valid.length === 0)
         return null;
     const dirs = [];
@@ -243,8 +308,9 @@ electron_1.ipcMain.handle("cull:resolve-paths", async (_event, rawPaths) => {
     }
     return null;
 });
-electron_1.ipcMain.handle("cull:reveal-in-finder", async (_event, targetPath) => {
-    if (fs.existsSync(targetPath)) {
+electron_1.ipcMain.handle("cull:reveal-in-finder", async (event, targetPath) => {
+    assertTrustedSender(event);
+    if (typeof targetPath === "string" && fs.existsSync(targetPath)) {
         const stat = fs.statSync(targetPath);
         if (stat.isDirectory()) {
             await electron_1.shell.openPath(targetPath);
@@ -254,13 +320,35 @@ electron_1.ipcMain.handle("cull:reveal-in-finder", async (_event, targetPath) =>
         }
     }
 });
-electron_1.ipcMain.handle("cull:open-in-external-app", async (_event, appName, paths) => {
-    if (!paths || paths.length === 0) {
+// Closed allowlist: the renderer names an app, it never supplies a
+// command or an arbitrary application name.
+const EXTERNAL_APPS = {
+    "Adobe Lightroom Classic": "Adobe Lightroom Classic",
+    "Capture One": "Capture One",
+};
+electron_1.ipcMain.handle("cull:open-in-external-app", async (event, appName, paths) => {
+    assertTrustedSender(event);
+    const allowedApp = EXTERNAL_APPS[appName];
+    if (!allowedApp) {
+        return { ok: false, error: "Aplicação não permitida." };
+    }
+    if (process.platform !== "darwin") {
+        return {
+            ok: false,
+            error: "Abrir no Lightroom/Capture One ainda só está disponível no macOS.",
+        };
+    }
+    if (!Array.isArray(paths) || paths.length === 0) {
         return { ok: false, error: "Nenhum ficheiro selecionado." };
     }
-    const safePaths = paths.filter((p) => fs.existsSync(p)).slice(0, 200);
+    const safePaths = paths
+        .filter((p) => typeof p === "string" && fs.existsSync(p) && fs.statSync(p).isFile())
+        .slice(0, 200);
+    if (safePaths.length === 0) {
+        return { ok: false, error: "Nenhum ficheiro válido selecionado." };
+    }
     return new Promise((resolve) => {
-        (0, child_process_1.execFile)("open", ["-a", appName, ...safePaths], (err) => {
+        (0, child_process_1.execFile)("open", ["-a", allowedApp, ...safePaths], (err) => {
             if (err) {
                 resolve({ ok: false, error: err.message });
             }
@@ -270,21 +358,38 @@ electron_1.ipcMain.handle("cull:open-in-external-app", async (_event, appName, p
         });
     });
 });
-electron_1.app.whenReady().then(createWindow).catch((error) => {
-    const message = error instanceof Error ? error.message : String(error);
-    electron_1.dialog.showErrorBox("CullStudio could not start", message);
+const hasSingleInstanceLock = electron_1.app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
     electron_1.app.quit();
-});
+}
+else {
+    electron_1.app.on("second-instance", () => {
+        if (mainWindow) {
+            if (mainWindow.isMinimized())
+                mainWindow.restore();
+            mainWindow.focus();
+        }
+    });
+    electron_1.app
+        .whenReady()
+        .then(createWindow)
+        .catch((error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        electron_1.dialog.showErrorBox("CullStudio could not start", message);
+        electron_1.app.quit();
+    });
+}
 electron_1.nativeTheme.on("updated", updateAppIcon);
 electron_1.app.on("window-all-closed", () => {
     if (process.platform !== "darwin")
         electron_1.app.quit();
 });
 electron_1.app.on("activate", () => {
-    if (mainWindow === null)
+    if (hasSingleInstanceLock && mainWindow === null)
         createWindow();
 });
 electron_1.app.on("before-quit", () => {
+    isQuitting = true;
     if (backendProcess) {
         backendProcess.kill("SIGTERM");
         backendProcess = null;

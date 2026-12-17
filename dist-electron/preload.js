@@ -4,6 +4,7 @@ const electron_1 = require("electron");
 const api = {
     isElectron: true,
     getBackendUrl: () => electron_1.ipcRenderer.invoke("cull:get-backend-url"),
+    getBackendToken: () => electron_1.ipcRenderer.invoke("cull:get-backend-token"),
     selectFolder: (title) => electron_1.ipcRenderer.invoke("cull:select-folder", title),
     selectPhotos: (title) => electron_1.ipcRenderer.invoke("cull:select-photos", title),
     resolvePaths: (paths) => electron_1.ipcRenderer.invoke("cull:resolve-paths", paths),
