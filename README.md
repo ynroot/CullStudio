@@ -91,7 +91,7 @@ npm start
 
 ## AI models and local data
 
-Use **Pré-carregar IA** in the app to download/load model files before importing a large shoot. Model files and the local database are stored under the current user's `.cullstudio` directory. The first model download requires an internet connection.
+Use **Preload AI** in the app to download/load model files before importing a large shoot. Model files and the local database are stored under the current user's `.cullstudio` directory. The first model download requires an internet connection.
 
 Set `CULLSTUDIO_OFFLINE=1` to prevent model downloads; the app then uses its available fallbacks.
 
