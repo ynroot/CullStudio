@@ -51,7 +51,19 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     const removeListener = window.cullAPI?.onOpenPreferences(() => setShowPreferences(true));
-    return () => removeListener?.();
+    // Renderer fallback for Cmd/Ctrl+, so Preferences also opens with an
+    // album open (and in browser dev, where there is no Electron menu).
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+        event.preventDefault();
+        setShowPreferences(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      removeListener?.();
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -96,6 +108,8 @@ const AppContent: React.FC = () => {
       {activeAlbumId !== null ? (
         <Workspace
           albumId={activeAlbumId}
+          preferencesOpen={showPreferences}
+          onOpenPreferences={() => setShowPreferences(true)}
           onBack={() => {
             setActiveAlbumId(null);
             refreshHome();
@@ -116,6 +130,7 @@ const AppContent: React.FC = () => {
               setShowImport(true);
             }}
             onWarmupModels={handleWarmup}
+            onOpenPreferences={() => setShowPreferences(true)}
           />
 
           {showImport && (
