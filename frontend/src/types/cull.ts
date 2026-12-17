@@ -319,6 +319,7 @@ declare global {
     cullAPI?: {
       isElectron: boolean;
       getBackendUrl: () => Promise<string>;
+      getBackendToken: () => Promise<string | null>;
       selectFolder: (title?: string) => Promise<string | null>;
       selectPhotos: (title?: string) => Promise<string[] | null>;
       resolvePaths: (paths: string[]) => Promise<{
