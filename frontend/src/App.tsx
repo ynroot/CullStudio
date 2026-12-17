@@ -5,6 +5,7 @@ import { ImportModal } from "./components/ImportModal";
 import { Workspace } from "./components/Workspace";
 import { I18nProvider } from "./i18n";
 import { AIHealth, AlbumSummary, CullingSettings } from "./types/cull";
+import { loadAppPreferences, PreferencesModal } from "./components/PreferencesModal";
 
 interface ImportSelection {
   folderPath?: string;
@@ -14,10 +15,18 @@ interface ImportSelection {
 const AppContent: React.FC = () => {
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
   const [health, setHealth] = useState<AIHealth | null>(null);
-  const [activeAlbumId, setActiveAlbumId] = useState<number | null>(null);
   const [importSelection, setImportSelection] = useState<ImportSelection | undefined>(undefined);
   const [showImport, setShowImport] = useState(false);
   const [homeError, setHomeError] = useState(false);
+  const [showPreferences, setShowPreferences] = useState(false);
+  const [preferences, setPreferences] = useState(loadAppPreferences);
+  const [activeAlbumId, setActiveAlbumId] = useState<number | null>(() => {
+    const saved = loadAppPreferences();
+    if (!saved.reopenLastAlbum) return null;
+    const raw = window.localStorage.getItem("cullstudio.last-album-id");
+    const id = Number(raw);
+    return Number.isInteger(id) && id > 0 ? id : null;
+  });
 
   const refreshHome = useCallback(async () => {
     try {
@@ -39,6 +48,19 @@ const AppContent: React.FC = () => {
     }, 2500);
     return () => window.clearInterval(id);
   }, [activeAlbumId, refreshHome]);
+
+  useEffect(() => {
+    const removeListener = window.cullAPI?.onOpenPreferences(() => setShowPreferences(true));
+    return () => removeListener?.();
+  }, []);
+
+  useEffect(() => {
+    if (activeAlbumId !== null && preferences.reopenLastAlbum) {
+      window.localStorage.setItem("cullstudio.last-album-id", String(activeAlbumId));
+    } else if (activeAlbumId === null && !preferences.reopenLastAlbum) {
+      window.localStorage.removeItem("cullstudio.last-album-id");
+    }
+  }, [activeAlbumId, preferences.reopenLastAlbum]);
 
   const handleCreateAlbum = async (payload: {
     name: string;
@@ -107,6 +129,16 @@ const AppContent: React.FC = () => {
             setImportSelection(undefined);
           }}
           onSubmit={handleCreateAlbum}
+        />
+      )}
+
+      {showPreferences && (
+        <PreferencesModal
+          onClose={() => setShowPreferences(false)}
+          onSave={(next) => {
+            setPreferences(next);
+            setShowPreferences(false);
+          }}
         />
       )}
     </>

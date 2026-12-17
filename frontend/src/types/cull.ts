@@ -327,6 +327,8 @@ declare global {
       isElectron: boolean;
       getBackendUrl: () => Promise<string>;
       getBackendToken: () => Promise<string | null>;
+      getAppInfo: () => Promise<{ name: string; version: string; platform: string; arch: string }>;
+      onOpenPreferences: (callback: () => void) => () => void;
       selectFolder: (title?: string) => Promise<string | null>;
       selectPhotos: (title?: string) => Promise<string[] | null>;
       resolvePaths: (paths: string[]) => Promise<{

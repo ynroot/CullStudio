@@ -10,6 +10,8 @@ export interface CullElectronAPI {
   isElectron: boolean;
   getBackendUrl: () => Promise<string>;
   getBackendToken: () => Promise<string | null>;
+  getAppInfo: () => Promise<{ name: string; version: string; platform: string; arch: string }>;
+  onOpenPreferences: (callback: () => void) => () => void;
   selectFolder: (title?: string) => Promise<string | null>;
   selectPhotos: (title?: string) => Promise<string[] | null>;
   resolvePaths: (paths: string[]) => Promise<ResolvedPathsResult | null>;
@@ -22,6 +24,12 @@ const api: CullElectronAPI = {
   isElectron: true,
   getBackendUrl: () => ipcRenderer.invoke("cull:get-backend-url"),
   getBackendToken: () => ipcRenderer.invoke("cull:get-backend-token"),
+  getAppInfo: () => ipcRenderer.invoke("cull:get-app-info"),
+  onOpenPreferences: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("cull:open-preferences", listener);
+    return () => ipcRenderer.removeListener("cull:open-preferences", listener);
+  },
   selectFolder: (title?: string) => ipcRenderer.invoke("cull:select-folder", title),
   selectPhotos: (title?: string) => ipcRenderer.invoke("cull:select-photos", title),
   resolvePaths: (paths: string[]) => ipcRenderer.invoke("cull:resolve-paths", paths),

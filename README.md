@@ -20,6 +20,7 @@ CullStudio is a desktop app for reviewing photo shoots and using AI-assisted pho
 - Keep the photo catalog and processing on the local computer.
 - Choose Portuguese, English, or French; by default the interface follows the system language.
 - Use the matching light/dark CullStudio icon in the home screen and desktop window/dock as the operating system appearance changes.
+- Use the native macOS menu for About, Preferences, and manual update checks. Preferences persist local defaults for culling, workflow, privacy, language, and reopening the last album.
 
 AI model files may download the first time the app prepares its models. After they are cached, the app can work offline.
 

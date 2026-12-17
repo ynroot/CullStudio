@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, IpcMainInvokeEvent, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, IpcMainInvokeEvent, Menu, MenuItemConstructorOptions, nativeTheme, shell } from "electron";
 import { ChildProcess, execFile, spawn } from "child_process";
 import { randomBytes } from "crypto";
 import * as fs from "fs";
@@ -208,6 +208,82 @@ async function createWindow(): Promise<void> {
   });
 }
 
+function openPreferences(): void {
+  mainWindow?.webContents.send("cull:open-preferences");
+}
+
+function createApplicationMenu(): void {
+  const template: MenuItemConstructorOptions[] = [
+    {
+      label: app.name,
+      submenu: [
+        { role: "about", label: "About CullStudio" },
+        {
+          label: "Preferences...",
+          accelerator: "CmdOrCtrl+,",
+          click: openPreferences,
+        },
+        { type: "separator" },
+        { role: "services" },
+        { type: "separator" },
+        { role: "hide" },
+        { role: "hideOthers" },
+        { role: "unhide" },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
+    {
+      label: "File",
+      submenu: [{ role: "close" }],
+    },
+    {
+      label: "Edit",
+      submenu: [
+        { role: "undo" },
+        { role: "redo" },
+        { type: "separator" },
+        { role: "cut" },
+        { role: "copy" },
+        { role: "paste" },
+        { role: "selectAll" },
+      ],
+    },
+    {
+      label: "View",
+      submenu: [
+        { role: "reload" },
+        { role: "forceReload" },
+        { role: "toggleDevTools" },
+        { type: "separator" },
+        { role: "resetZoom" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+        { type: "separator" },
+        { role: "togglefullscreen" },
+      ],
+    },
+    {
+      label: "Help",
+      submenu: [
+        {
+          label: "Check for Updates...",
+          click: async () => {
+            await shell.openExternal("https://github.com/ynroot/CullStudio/releases/latest");
+          },
+        },
+        {
+          label: "CullStudio on GitHub",
+          click: async () => {
+            await shell.openExternal("https://github.com/ynroot/CullStudio");
+          },
+        },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
 ipcMain.handle("cull:get-backend-url", (event) => {
   assertTrustedSender(event);
   return BACKEND_URL;
@@ -216,6 +292,16 @@ ipcMain.handle("cull:get-backend-url", (event) => {
 ipcMain.handle("cull:get-backend-token", (event) => {
   assertTrustedSender(event);
   return backendToken;
+});
+
+ipcMain.handle("cull:get-app-info", (event) => {
+  assertTrustedSender(event);
+  return {
+    name: app.name,
+    version: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+  };
 });
 
 const PHOTO_EXTENSIONS = [
@@ -371,7 +457,16 @@ if (!hasSingleInstanceLock) {
 
   app
     .whenReady()
-    .then(createWindow)
+    .then(() => {
+      app.setAboutPanelOptions({
+        applicationName: "CullStudio",
+        applicationVersion: app.getVersion(),
+        copyright: "Copyright 2026 CullStudio",
+        website: "https://github.com/ynroot/CullStudio",
+      });
+      createApplicationMenu();
+      return createWindow();
+    })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
       dialog.showErrorBox("CullStudio could not start", message);

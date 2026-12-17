@@ -214,6 +214,80 @@ async function createWindow() {
         mainWindow = null;
     });
 }
+function openPreferences() {
+    mainWindow?.webContents.send("cull:open-preferences");
+}
+function createApplicationMenu() {
+    const template = [
+        {
+            label: electron_1.app.name,
+            submenu: [
+                { role: "about", label: "About CullStudio" },
+                {
+                    label: "Preferences...",
+                    accelerator: "CmdOrCtrl+,",
+                    click: openPreferences,
+                },
+                { type: "separator" },
+                { role: "services" },
+                { type: "separator" },
+                { role: "hide" },
+                { role: "hideOthers" },
+                { role: "unhide" },
+                { type: "separator" },
+                { role: "quit" },
+            ],
+        },
+        {
+            label: "File",
+            submenu: [{ role: "close" }],
+        },
+        {
+            label: "Edit",
+            submenu: [
+                { role: "undo" },
+                { role: "redo" },
+                { type: "separator" },
+                { role: "cut" },
+                { role: "copy" },
+                { role: "paste" },
+                { role: "selectAll" },
+            ],
+        },
+        {
+            label: "View",
+            submenu: [
+                { role: "reload" },
+                { role: "forceReload" },
+                { role: "toggleDevTools" },
+                { type: "separator" },
+                { role: "resetZoom" },
+                { role: "zoomIn" },
+                { role: "zoomOut" },
+                { type: "separator" },
+                { role: "togglefullscreen" },
+            ],
+        },
+        {
+            label: "Help",
+            submenu: [
+                {
+                    label: "Check for Updates...",
+                    click: async () => {
+                        await electron_1.shell.openExternal("https://github.com/ynroot/CullStudio/releases/latest");
+                    },
+                },
+                {
+                    label: "CullStudio on GitHub",
+                    click: async () => {
+                        await electron_1.shell.openExternal("https://github.com/ynroot/CullStudio");
+                    },
+                },
+            ],
+        },
+    ];
+    electron_1.Menu.setApplicationMenu(electron_1.Menu.buildFromTemplate(template));
+}
 electron_1.ipcMain.handle("cull:get-backend-url", (event) => {
     assertTrustedSender(event);
     return BACKEND_URL;
@@ -221,6 +295,15 @@ electron_1.ipcMain.handle("cull:get-backend-url", (event) => {
 electron_1.ipcMain.handle("cull:get-backend-token", (event) => {
     assertTrustedSender(event);
     return backendToken;
+});
+electron_1.ipcMain.handle("cull:get-app-info", (event) => {
+    assertTrustedSender(event);
+    return {
+        name: electron_1.app.name,
+        version: electron_1.app.getVersion(),
+        platform: process.platform,
+        arch: process.arch,
+    };
 });
 const PHOTO_EXTENSIONS = [
     "cr2", "cr3", "nef", "nrw", "arw", "sr2", "srf",
@@ -372,7 +455,16 @@ else {
     });
     electron_1.app
         .whenReady()
-        .then(createWindow)
+        .then(() => {
+        electron_1.app.setAboutPanelOptions({
+            applicationName: "CullStudio",
+            applicationVersion: electron_1.app.getVersion(),
+            copyright: "Copyright 2026 CullStudio",
+            website: "https://github.com/ynroot/CullStudio",
+        });
+        createApplicationMenu();
+        return createWindow();
+    })
         .catch((error) => {
         const message = error instanceof Error ? error.message : String(error);
         electron_1.dialog.showErrorBox("CullStudio could not start", message);
