@@ -1,8 +1,18 @@
 node_modules
+/frontend/dist/
+/dist-electron/
+/release/
+.env
+.env.*
+!.env.example
+.DS_Store
+coverage/
+*.log
+
+# Python backend
 /backend/.venv/
 /backend/.pytest_cache/
-/backend/**/__pycache__/
+__pycache__/
 *.py[cod]
-/release/
 /backend/build/
 /backend/dist/
