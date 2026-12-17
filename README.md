@@ -2,7 +2,7 @@
 
 CullStudio is a desktop app for reviewing photo shoots and using AI-assisted photo culling. It combines an Electron desktop shell, a React interface, and a local FastAPI/Python backend.
 
-**Current version:** `1.0.0` (keep this in sync with the root `package.json` version).
+**Current version:** `1.0.1` (keep this in sync with the root `package.json` version).
 
 ## Features
 

@@ -1,6 +1,6 @@
 {
   "name": "cullstudio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "AI-powered offline photo culling desktop application (Aftershoot-grade workflow)",
   "main": "dist-electron/main.js",
   "private": true,
