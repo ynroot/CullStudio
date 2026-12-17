@@ -78,13 +78,13 @@
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
-    "electron": "^35.0.0",
+    "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "typescript": "^5.7.3",
     "wait-on": "^8.0.2"
   },
   "allowScripts": {
-    "electron@35.7.5": true,
+    "electron@45.7.0": true,
     "electron-winstaller@5.4.0": true
   },
   "engines": {

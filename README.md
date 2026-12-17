@@ -33,7 +33,8 @@ When launched from source with `npm start` or `npm run dev`, macOS may label the
 
 For running from source:
 
-- Node.js 22 or newer and npm.
+- Node.js 22.12 or newer and npm.
+- macOS 13 (Ventura) or later on Mac — Electron 45 no longer supports macOS 12 or older; 64-bit Windows/Linux.
 - Python 3.12 recommended, with pip.
 - Internet access on first use if the AI model files are not already cached.
 
