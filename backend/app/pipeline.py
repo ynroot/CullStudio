@@ -663,6 +663,12 @@ def start_album_reanalysis_background(album_id: int, settings: CullingSettings) 
         existing = _active_jobs.get(album_id)
         if existing and existing.thread.is_alive():
             raise RuntimeError(f"Album {album_id} já tem uma análise em curso.")
+        database.update_album_status(
+            album_id,
+            "analyzing",
+            analyzed_photos=0,
+            error_message="",
+        )
         _active_jobs.pop(album_id, None)
         _active_jobs[album_id] = ActiveAlbumJob(cancel_event, thread)
         thread.start()

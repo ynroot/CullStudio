@@ -58,6 +58,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   const [compareSelectionIds, setCompareSelectionIds] = useState<number[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [isReanalyzing, setIsReanalyzing] = useState(false);
   const [removePhotoIds, setRemovePhotoIds] = useState<number[] | null>(null);
   const [removingPhotos, setRemovingPhotos] = useState(false);
   const [sendFilesToTrash, setSendFilesToTrash] = useState(false);
@@ -134,20 +135,24 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   // the WebSocket; photos refresh on the slower cadence above, and a
   // status transition triggers one full reload.
   useEffect(() => {
-    if (!album || (album.status !== "scanning" && album.status !== "analyzing")) {
+    if (
+      !album ||
+      (!isReanalyzing && album.status !== "scanning" && album.status !== "analyzing")
+    ) {
       return;
     }
     const id = window.setInterval(async () => {
       const alb = await api.getAlbum(albumId);
       setAlbum(alb);
       if (alb.status !== "scanning" && alb.status !== "analyzing") {
+        setIsReanalyzing(false);
         loadData();
       } else {
         maybeRefreshPhotos(alb.analyzed_photos, alb.total_photos);
       }
     }, 2000);
     return () => window.clearInterval(id);
-  }, [album?.status, albumId, loadData, maybeRefreshPhotos]);
+  }, [album?.status, albumId, isReanalyzing, loadData, maybeRefreshPhotos]);
 
   const handleSocketEvent = useCallback(
     (ev: SocketProgressEvent) => {
@@ -169,9 +174,11 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
           }, 1200);
         }
       } else if (ev.type === "error") {
+        setIsReanalyzing(false);
         setOperationError(ev.error || t("A reanálise falhou."));
         loadData();
       } else if (ev.type === "complete" || ev.type === "cull_updated") {
+        if (ev.type === "complete") setIsReanalyzing(false);
         loadData();
       }
     },
@@ -384,12 +391,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
 
   const handleReanalyze = async () => {
     if (!window.confirm(t("Reanalisar todas as fotografias e atualizar cenas e rostos?"))) return;
+    setIsReanalyzing(true);
     setOperationError(null);
     try {
       const updatedAlbum = await api.reanalyzeAlbum(albumId);
       setAlbum(updatedAlbum);
+      if (updatedAlbum.status !== "analyzing") setIsReanalyzing(false);
       await loadData();
     } catch (error) {
+      setIsReanalyzing(false);
       setOperationError(error instanceof Error ? error.message : t("A reanálise falhou."));
     }
   };
@@ -476,6 +486,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         onOpenSettings={() => setShowSettings(true)}
         onOpenExport={() => setShowExport(true)}
         onReanalyze={handleReanalyze}
+        isReanalyzing={isReanalyzing}
         canRemoveFiltered={hasActiveFilters}
         filteredPhotoCount={filteredPhotos.length}
         onRemoveFiltered={() => {

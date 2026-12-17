@@ -27,6 +27,7 @@ interface TopToolbarProps {
   onOpenSettings: () => void;
   onOpenExport: () => void;
   onReanalyze: () => void;
+  isReanalyzing: boolean;
   canRemoveFiltered: boolean;
   filteredPhotoCount: number;
   onRemoveFiltered: () => void;
@@ -44,6 +45,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenSettings,
   onOpenExport,
   onReanalyze,
+  isReanalyzing,
   canRemoveFiltered,
   filteredPhotoCount,
   onRemoveFiltered,
@@ -51,7 +53,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   const { t } = useI18n();
   const [showShortcuts, setShowShortcuts] = useState(false);
 
-  const isWorking = album.status === "scanning" || album.status === "analyzing";
+  const isWorking =
+    isReanalyzing || album.status === "scanning" || album.status === "analyzing";
   const pct =
     album.total_photos > 0
       ? Math.round((album.analyzed_photos / album.total_photos) * 100)
@@ -85,11 +88,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <div className="flex items-center gap-2 rounded-full bg-amber-500/10 border border-amber-500/30 px-3 py-1 text-xs text-amber-300">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
             <span>
-              {t("IA {analyzed}/{total} ({percent}%)", {
-                analyzed: album.analyzed_photos,
-                total: album.total_photos,
-                percent: pct,
-              })}
+              {isReanalyzing && album.status !== "analyzing"
+                ? t("A reanalisar...")
+                : t("IA {analyzed}/{total} ({percent}%)", {
+                    analyzed: album.analyzed_photos,
+                    total: album.total_photos,
+                    percent: pct,
+                  })}
             </span>
           </div>
         )}
@@ -191,8 +196,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-medium text-zinc-100 transition"
           title={t("Reanalisar todas as fotografias do álbum")}
         >
-          <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
-          {t("Reanalisar")}
+          <RotateCcw
+            className={`w-3.5 h-3.5 text-sky-400 ${isReanalyzing ? "animate-spin" : ""}`}
+          />
+          {isReanalyzing ? t("A reanalisar...") : t("Reanalisar")}
         </button>
 
         <button

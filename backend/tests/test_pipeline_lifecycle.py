@@ -4,6 +4,8 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List
 
+import pytest
+
 from app import database, pipeline
 from app.models_schema import CullingSettings
 
@@ -102,6 +104,33 @@ def test_cancel_before_scan_marks_album_cancelled_without_inserting_photos(
     assert album is not None
     assert album.status == "cancelled"
     assert database.get_album_photos(album_id) == []
+
+
+def test_reanalysis_marks_album_active_before_starting_worker(tmp_path: Path, monkeypatch):
+    album_id, _items = _setup_album(tmp_path, monkeypatch)
+
+    class DeferredThread:
+        def __init__(self, *_args, **_kwargs):
+            self.started = False
+
+        def start(self) -> None:
+            self.started = True
+
+        def is_alive(self) -> bool:
+            return self.started
+
+    monkeypatch.setattr(pipeline.threading, "Thread", DeferredThread)
+    try:
+        pipeline.start_album_reanalysis_background(album_id, CullingSettings())
+
+        album = database.get_album(album_id)
+        assert album is not None
+        assert album.status == "analyzing"
+        assert pipeline.is_album_pipeline_active(album_id)
+        with pytest.raises(RuntimeError, match="análise em curso"):
+            pipeline.start_album_reanalysis_background(album_id, CullingSettings())
+    finally:
+        pipeline._active_jobs.pop(album_id, None)
 
 
 def test_cancel_waits_for_active_workers_and_skips_queued_photos(tmp_path: Path, monkeypatch):
