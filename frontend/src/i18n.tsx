@@ -349,6 +349,11 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "Tolerância a Olhos Fechados (Blink Threshold)": "Closed-eye tolerance (blink threshold)",
     "Mais baixo = mais rigoroso a rejeitar qualquer piscar de olhos.": "Lower means stricter rejection of blinking.",
     "Nitidez Mínima Exigida": "Minimum required sharpness",
+    "Foco dos Olhos": "Eye focus",
+    "Rejeita fotos de pessoas quando os olhos detetados estão abaixo deste limite.":
+      "Rejects photos of people when detected eyes are below this threshold.",
+    "Selecionar apenas fotos com olhos de pessoas detetados":
+      "Select only photos with people's eyes detected",
     "Máx. Selecionadas / Stack": "Max keepers per stack",
     "Manter fotos únicas mesmo suaves": "Keep single photos even if soft",
     "A recalcular...": "Recalculating...",
@@ -708,6 +713,11 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "Tolerância a Olhos Fechados (Blink Threshold)": "Tolérance aux yeux fermés",
     "Mais baixo = mais rigoroso a rejeitar qualquer piscar de olhos.": "Une valeur plus basse rejette plus strictement les clignements.",
     "Nitidez Mínima Exigida": "Netteté minimale requise",
+    "Foco dos Olhos": "Mise au point des yeux",
+    "Rejeita fotos de pessoas quando os olhos detetados estão abaixo deste limite.":
+      "Rejette les photos de personnes dont les yeux détectés sont sous ce seuil.",
+    "Selecionar apenas fotos com olhos de pessoas detetados":
+      "Sélectionner uniquement les photos où les yeux des personnes sont détectés",
     "Máx. Selecionadas / Stack": "Nombre max. à garder par pile",
     "Manter fotos únicas mesmo suaves": "Garder les photos uniques même si elles sont floues",
     "A recalcular...": "Recalcul...",

@@ -38,6 +38,8 @@ export interface CullingSettings {
   duplicate_time_window_sec: number;
   closed_eyes_tolerance: number;
   sharpness_min_threshold: number;
+  eye_sharpness_threshold: number;
+  require_detected_eyes: boolean;
   max_keepers_per_stack: number;
   keep_singletons_even_if_soft: boolean;
   exposure_reject_threshold: number;
@@ -196,6 +198,8 @@ export const DEFAULT_SETTINGS: CullingSettings = {
   duplicate_time_window_sec: 12.0,
   closed_eyes_tolerance: 0.48,
   sharpness_min_threshold: 40.0,
+  eye_sharpness_threshold: 40.0,
+  require_detected_eyes: false,
   max_keepers_per_stack: 1,
   keep_singletons_even_if_soft: false,
   exposure_reject_threshold: 25.0,
@@ -219,6 +223,7 @@ export const AGGRESSIVENESS_PRESETS: Record<Aggressiveness, Partial<CullingSetti
     duplicate_time_window_sec: 8.0,
     closed_eyes_tolerance: 0.68,
     sharpness_min_threshold: 28.0,
+    eye_sharpness_threshold: 28.0,
     max_keepers_per_stack: 2,
     keep_singletons_even_if_soft: true,
     exposure_reject_threshold: 15.0,
@@ -228,6 +233,7 @@ export const AGGRESSIVENESS_PRESETS: Record<Aggressiveness, Partial<CullingSetti
     duplicate_time_window_sec: 12.0,
     closed_eyes_tolerance: 0.48,
     sharpness_min_threshold: 40.0,
+    eye_sharpness_threshold: 40.0,
     max_keepers_per_stack: 1,
     keep_singletons_even_if_soft: false,
     exposure_reject_threshold: 25.0,
@@ -237,6 +243,7 @@ export const AGGRESSIVENESS_PRESETS: Record<Aggressiveness, Partial<CullingSetti
     duplicate_time_window_sec: 18.0,
     closed_eyes_tolerance: 0.35,
     sharpness_min_threshold: 52.0,
+    eye_sharpness_threshold: 52.0,
     max_keepers_per_stack: 1,
     keep_singletons_even_if_soft: false,
     exposure_reject_threshold: 35.0,

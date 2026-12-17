@@ -211,6 +211,58 @@ def test_landscape_culling_uses_global_sharpness_and_exposure():
     assert decisions[21]["ai_status"] == "duplicate"
 
 
+def test_eye_focus_threshold_rejects_soft_eyes_and_require_eyes_rejects_no_faces():
+    emb = _unit_vec(43)
+    photos = [
+        {
+            "id": 28,
+            "file_name": "SOFT_EYES.jpg",
+            "captured_ts": 390.0,
+            "detected_category": "portrait",
+            "face_count": 1,
+            "has_person": True,
+            "person_sharpness": 85.0,
+            "global_sharpness": 82.0,
+            "subject_sharpness": 82.0,
+            "exposure_score": 85.0,
+            "composition_score": 80.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "cccccccccccccccc",
+            "faces": [{"blink_left": 0.05, "blink_right": 0.05, "eye_sharpness": 35.0, "smile_score": 0.7}],
+        },
+        {
+            "id": 29,
+            "file_name": "NO_FACE.jpg",
+            "captured_ts": 391.0,
+            "detected_category": "portrait",
+            "face_count": 0,
+            "has_person": False,
+            "global_sharpness": 82.0,
+            "subject_sharpness": 82.0,
+            "exposure_score": 85.0,
+            "composition_score": 80.0,
+            "is_accidental": False,
+            "embedding": emb,
+            "dhash_int": "cccccccccccccccd",
+            "faces": [],
+        },
+    ]
+    settings = CullingSettings(
+        culling_mode="automated",
+        session_profile="portrait",
+        sharpness_min_threshold=40.0,
+        eye_sharpness_threshold=40.0,
+        require_detected_eyes=True,
+    )
+    decisions = {d["photo_id"]: d for d in run_culling_decisions(photos, settings)}
+
+    assert decisions[28]["ai_status"] == "blurry"
+    assert "Olhos fora de foco" in decisions[28]["decision_reason"]
+    assert decisions[29]["ai_status"] == "blurry"
+    assert "Nenhum olho" in decisions[29]["decision_reason"]
+
+
 def test_people_focus_is_checked_even_for_landscape_and_background_cannot_mask_blur():
     emb = _unit_vec(44)
     photos = [
@@ -260,7 +312,7 @@ def test_people_focus_is_checked_even_for_landscape_and_background_cannot_mask_b
     decisions = {d["photo_id"]: d for d in run_culling_decisions(photos, settings)}
 
     assert decisions[30]["ai_status"] == "blurry"
-    assert "Pessoa/rosto fora de foco" in decisions[30]["decision_reason"]
+    assert "Olhos fora de foco" in decisions[30]["decision_reason"]
     assert decisions[31]["ai_status"] == "selected"
 
 

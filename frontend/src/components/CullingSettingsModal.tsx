@@ -224,6 +224,47 @@ export const CullingSettingsModal: React.FC<CullingSettingsModalProps> = ({
               />
             </div>
 
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span className="text-zinc-300">{t("Foco dos Olhos")}</span>
+                <span className="font-mono text-emerald-400">
+                  {Math.round(settings.eye_sharpness_threshold)}/100
+                </span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={75}
+                step={1}
+                value={settings.eye_sharpness_threshold}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    eye_sharpness_threshold: Number(e.target.value),
+                  }))
+                }
+                className="w-full accent-emerald-500"
+              />
+              <p className="text-[11px] text-zinc-500">
+                {t("Rejeita fotos de pessoas quando os olhos detetados estão abaixo deste limite.")}
+              </p>
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.require_detected_eyes}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    require_detected_eyes: e.target.checked,
+                  }))
+                }
+                className="rounded border-zinc-700 bg-zinc-900 text-emerald-500"
+              />
+              {t("Selecionar apenas fotos com olhos de pessoas detetados")}
+            </label>
+
             <div className="grid grid-cols-2 gap-4 items-center">
               <div>
                 <div className="flex justify-between text-xs mb-1">
