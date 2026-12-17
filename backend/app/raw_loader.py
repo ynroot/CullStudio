@@ -194,6 +194,20 @@ def _build_scanned_items(
                     **meta,
                 }
             )
+            # Extra variants with the same stem are their own photos,
+            # never silently discarded.
+            for p in bucket["std"][1:] + bucket["raw"][1:]:
+                meta = extract_exif(p)
+                items.append(
+                    {
+                        "file_path": str(p),
+                        "paired_raw_path": None,
+                        "file_name": p.name,
+                        "extension": p.suffix.lower(),
+                        "is_raw": p.suffix.lower() in config.RAW_EXTENSIONS,
+                        **meta,
+                    }
+                )
         else:
             for p in bucket["raw"] + bucket["std"]:
                 meta = extract_exif(p)

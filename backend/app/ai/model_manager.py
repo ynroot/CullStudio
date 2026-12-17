@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import threading
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -15,9 +17,12 @@ logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _clip_bundle: Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], str]] = None
-_clip_attempted = False
+# A failed load/download is retried after a cooldown instead of
+# latching for the whole process lifetime (transient network errors).
+_RETRY_COOLDOWN_SECONDS = 60.0
+_clip_failed_at: Optional[float] = None
 _face_landmarker_path: Optional[Path] = None
-_face_attempted = False
+_face_failed_at: Optional[float] = None
 
 SCENE_PROMPTS: List[Tuple[str, List[str]]] = [
     (
@@ -72,7 +77,7 @@ SCENE_PROMPTS: List[Tuple[str, List[str]]] = [
 
 
 def ensure_face_landmarker_model() -> Optional[Path]:
-    global _face_landmarker_path, _face_attempted
+    global _face_landmarker_path, _face_failed_at
     if _face_landmarker_path and _face_landmarker_path.exists():
         return _face_landmarker_path
     with _lock:
@@ -82,35 +87,40 @@ def ensure_face_landmarker_model() -> Optional[Path]:
         if target.exists() and target.stat().st_size > 100_000:
             _face_landmarker_path = target
             return target
-        if _face_attempted:
+        if _face_failed_at is not None and time.monotonic() - _face_failed_at < _RETRY_COOLDOWN_SECONDS:
             return None
-        _face_attempted = True
         if os.environ.get("CULLSTUDIO_OFFLINE") == "1":
             return None
+        tmp = target.with_suffix(".tmp")
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            tmp = target.with_suffix(".tmp")
-            urllib.request.urlretrieve(config.FACE_LANDMARKER_URL, str(tmp))
+            # NOTE: no checksum verification yet (hash not pinned);
+            # timeout + size check + atomic replace limit the damage.
+            with urllib.request.urlopen(config.FACE_LANDMARKER_URL, timeout=30) as response, tmp.open("wb") as out:
+                shutil.copyfileobj(response, out)
+            if tmp.stat().st_size <= 100_000:
+                raise ValueError("downloaded model file is unexpectedly small")
             tmp.replace(target)
             _face_landmarker_path = target
             logger.info("Downloaded MediaPipe FaceLandmarker model to %s", target)
             return target
         except Exception as exc:
+            _face_failed_at = time.monotonic()
+            tmp.unlink(missing_ok=True)
             logger.warning("Could not download FaceLandmarker model (%s); using OpenCV fallback.", exc)
             return None
 
 
 def get_clip_bundle() -> Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], str]]:
     """Returns (model, preprocess, tokenizer, text_features, labels, device) or None."""
-    global _clip_bundle, _clip_attempted
+    global _clip_bundle, _clip_failed_at
     if _clip_bundle is not None:
         return _clip_bundle
     with _lock:
         if _clip_bundle is not None:
             return _clip_bundle
-        if _clip_attempted:
+        if _clip_failed_at is not None and time.monotonic() - _clip_failed_at < _RETRY_COOLDOWN_SECONDS:
             return None
-        _clip_attempted = True
         if os.environ.get("CULLSTUDIO_OFFLINE") == "1":
             return None
         try:
@@ -139,6 +149,7 @@ def get_clip_bundle() -> Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], 
             logger.info("Loaded OpenCLIP %s (%s) on %s", config.CLIP_MODEL_NAME, config.CLIP_PRETRAINED, device)
             return _clip_bundle
         except Exception as exc:
+            _clip_failed_at = time.monotonic()
             logger.warning("Could not load OpenCLIP (%s); using local visual embedding fallback.", exc)
             return None
 

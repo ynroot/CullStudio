@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import shutil
 import sqlite3
 from contextlib import contextmanager
@@ -19,6 +20,12 @@ from .ai.learning import (
     suggest_corrections_batch,
 )
 from .models_schema import AlbumSummary, CullingSettings, FaceOut, PhotoOut
+
+logger = logging.getLogger(__name__)
+
+# v1: ad-hoc photos columns (has_person, corrections, ...)
+# v2: dedupe photos + UNIQUE(album_id, file_path)
+SCHEMA_VERSION = 2
 
 
 class SharedPhotoFileError(ValueError):
@@ -128,7 +135,95 @@ def cleanup_orphan_album_caches(db_path: Optional[Path] = None) -> int:
     return removed
 
 
+def _backup_db_before_migration(path: Path) -> None:
+    """Timestamped copy of an existing DB before migrating it.
+
+    Keeps the last 3 backups; a backup failure is logged and never
+    blocks startup.
+    """
+    try:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        dest = path.with_name(f"{path.stem}.backup-{stamp}{path.suffix}")
+        source = sqlite3.connect(str(path))
+        try:
+            target = sqlite3.connect(str(dest))
+            try:
+                source.backup(target)
+            finally:
+                target.close()
+        finally:
+            source.close()
+        backups = sorted(path.parent.glob(f"{path.stem}.backup-*{path.suffix}"))
+        for old in backups[:-3]:
+            old.unlink(missing_ok=True)
+        logger.info("Database backup before migration: %s", dest)
+    except Exception:
+        logger.exception("Could not back up database %s before migration", path)
+
+
+def reconcile_interrupted_albums(db_path: Optional[Path] = None) -> int:
+    """Albums left scanning/analyzing by a previous process are terminal.
+
+    Called from init_db at startup, before any pipeline job exists, so a
+    scanning/analyzing status can only mean the app closed mid-analysis.
+    Partial results are kept: some analyzed photos -> ready with a
+    warning in error_message (a status the UI already renders); none ->
+    cancelled. Returns how many albums were reconciled.
+    """
+    reconciled = 0
+    with get_conn(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT a.id,
+                   COUNT(p.id) AS total,
+                   COALESCE(SUM(p.analyzed), 0) AS analyzed
+            FROM albums a LEFT JOIN photos p ON p.album_id = a.id
+            WHERE a.status IN ('scanning', 'analyzing')
+            GROUP BY a.id
+            """
+        ).fetchall()
+        for row in rows:
+            total = int(row["total"] or 0)
+            analyzed = int(row["analyzed"] or 0)
+            if analyzed > 0:
+                status = "ready"
+                message = (
+                    "Análise interrompida (a app foi fechada). "
+                    f"{analyzed} de {total} fotografias analisadas foram mantidas; "
+                    "reanalisa o álbum para completar."
+                )
+            else:
+                status = "cancelled"
+                message = "Análise interrompida (a app foi fechada) antes de analisar fotografias."
+            conn.execute(
+                "UPDATE albums SET status = ?, total_photos = ?, "
+                "analyzed_photos = ?, error_message = ? WHERE id = ?",
+                (status, total, analyzed, message, row["id"]),
+            )
+            reconciled += 1
+    if reconciled:
+        logger.warning("Reconciled %d interrupted album(s) at startup", reconciled)
+    return reconciled
+
+
 def init_db(db_path: Optional[Path] = None) -> None:
+    path = db_path or get_db_path()
+    existed = path.is_file() and path.stat().st_size > 0
+    current_version = 0
+    if existed:
+        try:
+            probe = sqlite3.connect(str(path))
+            try:
+                current_version = int(probe.execute("PRAGMA user_version").fetchone()[0])
+                integrity = probe.execute("PRAGMA integrity_check").fetchone()[0]
+                if integrity != "ok":
+                    logger.error("Database integrity_check failed: %s", integrity)
+            finally:
+                probe.close()
+        except Exception:
+            logger.exception("Could not inspect existing database %s", path)
+        if current_version < SCHEMA_VERSION:
+            _backup_db_before_migration(path)
     with get_conn(db_path) as conn:
         conn.executescript(
             """
@@ -227,21 +322,55 @@ def init_db(db_path: Optional[Path] = None) -> None:
             CREATE INDEX IF NOT EXISTS idx_faces_photo ON faces(photo_id);
             """
         )
-        existing_cols = {
-            row["name"] for row in conn.execute("PRAGMA table_info(photos)").fetchall()
-        }
-        if "has_person" not in existing_cols:
-            conn.execute("ALTER TABLE photos ADD COLUMN has_person INTEGER NOT NULL DEFAULT 0")
-        if "person_sharpness" not in existing_cols:
-            conn.execute("ALTER TABLE photos ADD COLUMN person_sharpness REAL")
-        if "detected_category_confidence" not in existing_cols:
+        if current_version < 1:
+            existing_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(photos)").fetchall()
+            }
+            if "has_person" not in existing_cols:
+                conn.execute("ALTER TABLE photos ADD COLUMN has_person INTEGER NOT NULL DEFAULT 0")
+            if "person_sharpness" not in existing_cols:
+                conn.execute("ALTER TABLE photos ADD COLUMN person_sharpness REAL")
+            if "detected_category_confidence" not in existing_cols:
+                conn.execute(
+                    "ALTER TABLE photos ADD COLUMN detected_category_confidence REAL NOT NULL DEFAULT 0.0"
+                )
+            if "category_correction" not in existing_cols:
+                conn.execute("ALTER TABLE photos ADD COLUMN category_correction TEXT")
+            if "person_correction" not in existing_cols:
+                conn.execute("ALTER TABLE photos ADD COLUMN person_correction INTEGER")
+        if current_version < 2:
+            # Dedupe before the unique index so legacy DBs never fail
+            # startup: keep the analyzed/corrected row, else lowest id.
             conn.execute(
-                "ALTER TABLE photos ADD COLUMN detected_category_confidence REAL NOT NULL DEFAULT 0.0"
+                """
+                DELETE FROM photos WHERE id IN (
+                    SELECT p.id FROM photos p
+                    JOIN photos q
+                      ON q.album_id = p.album_id
+                     AND q.file_path = p.file_path
+                     AND q.id <> p.id
+                    WHERE q.analyzed > p.analyzed
+                       OR (q.analyzed = p.analyzed AND
+                           ((q.category_correction IS NOT NULL) +
+                            (q.person_correction IS NOT NULL)) >
+                           ((p.category_correction IS NOT NULL) +
+                            (p.person_correction IS NOT NULL)))
+                       OR (q.analyzed = p.analyzed AND
+                           ((q.category_correction IS NOT NULL) +
+                            (q.person_correction IS NOT NULL)) =
+                           ((p.category_correction IS NOT NULL) +
+                            (p.person_correction IS NOT NULL)) AND
+                           q.id < p.id)
+                )
+                """
             )
-        if "category_correction" not in existing_cols:
-            conn.execute("ALTER TABLE photos ADD COLUMN category_correction TEXT")
-        if "person_correction" not in existing_cols:
-            conn.execute("ALTER TABLE photos ADD COLUMN person_correction INTEGER")
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_photos_album_file_path "
+                "ON photos(album_id, file_path)"
+            )
+        if current_version < SCHEMA_VERSION:
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    reconcile_interrupted_albums(db_path)
     cleanup_orphan_album_caches(db_path)
 
 
@@ -319,17 +448,20 @@ def delete_album(album_id: int, db_path: Optional[Path] = None) -> None:
 
 def _row_to_album_summary(conn: sqlite3.Connection, row: sqlite3.Row) -> AlbumSummary:
     aid = row["id"]
-    counts = conn.execute(
-        """
-        SELECT
-            SUM(CASE WHEN ai_status = 'selected' THEN 1 ELSE 0 END) AS selected_count,
-            SUM(CASE WHEN ai_status = 'duplicate' THEN 1 ELSE 0 END) AS duplicate_count,
-            SUM(CASE WHEN ai_status IN ('blurry', 'closed_eyes', 'bad_exposure', 'accidental') THEN 1 ELSE 0 END) AS rejected_count,
-            COUNT(DISTINCT CASE WHEN stack_size > 1 THEN stack_id END) AS stack_count
-        FROM photos WHERE album_id = ?
-        """,
-        (aid,),
-    ).fetchone()
+    if "selected_count" in row.keys():
+        counts = row
+    else:
+        counts = conn.execute(
+            """
+            SELECT
+                SUM(CASE WHEN ai_status = 'selected' THEN 1 ELSE 0 END) AS selected_count,
+                SUM(CASE WHEN ai_status = 'duplicate' THEN 1 ELSE 0 END) AS duplicate_count,
+                SUM(CASE WHEN ai_status IN ('blurry', 'closed_eyes', 'bad_exposure', 'accidental') THEN 1 ELSE 0 END) AS rejected_count,
+                COUNT(DISTINCT CASE WHEN stack_size > 1 THEN stack_id END) AS stack_count
+            FROM photos WHERE album_id = ?
+            """,
+            (aid,),
+        ).fetchone()
     return AlbumSummary(
         id=aid,
         name=row["name"],
@@ -349,7 +481,18 @@ def _row_to_album_summary(conn: sqlite3.Connection, row: sqlite3.Row) -> AlbumSu
 
 def list_albums(db_path: Optional[Path] = None) -> List[AlbumSummary]:
     with get_conn(db_path) as conn:
-        rows = conn.execute("SELECT * FROM albums ORDER BY id DESC").fetchall()
+        rows = conn.execute(
+            """
+            SELECT a.*,
+                COALESCE(SUM(CASE WHEN p.ai_status = 'selected' THEN 1 ELSE 0 END), 0) AS selected_count,
+                COALESCE(SUM(CASE WHEN p.ai_status = 'duplicate' THEN 1 ELSE 0 END), 0) AS duplicate_count,
+                COALESCE(SUM(CASE WHEN p.ai_status IN ('blurry', 'closed_eyes', 'bad_exposure', 'accidental') THEN 1 ELSE 0 END), 0) AS rejected_count,
+                COUNT(DISTINCT CASE WHEN p.stack_size > 1 THEN p.stack_id END) AS stack_count
+            FROM albums a LEFT JOIN photos p ON p.album_id = a.id
+            GROUP BY a.id
+            ORDER BY a.id DESC
+            """
+        ).fetchall()
         return [_row_to_album_summary(conn, r) for r in rows]
 
 
@@ -371,7 +514,7 @@ def insert_photos_bulk(
         for item in items:
             cur = conn.execute(
                 """
-                INSERT INTO photos (
+                INSERT OR IGNORE INTO photos (
                     album_id, file_path, paired_raw_path, file_name, extension, is_raw,
                     width, height, thumb_path, preview_path, captured_at, captured_ts,
                     camera_model, lens_model, iso, aperture, shutter_speed, focal_length
@@ -398,7 +541,14 @@ def insert_photos_bulk(
                     item.get("focal_length"),
                 ),
             )
-            ids.append(int(cur.lastrowid))
+            if cur.rowcount == 1:
+                ids.append(int(cur.lastrowid))
+            else:
+                existing = conn.execute(
+                    "SELECT id FROM photos WHERE album_id = ? AND file_path = ?",
+                    (album_id, item["file_path"]),
+                ).fetchone()
+                ids.append(int(existing["id"]))
     return ids
 
 
@@ -827,6 +977,11 @@ def update_photo_corrections(
         return cur.rowcount > 0
 
 
+def _chunks(values: List[int], size: int = 900) -> Iterable[List[int]]:
+    for offset in range(0, len(values), size):
+        yield values[offset : offset + size]
+
+
 def batch_update_photos(
     album_id: int,
     photo_ids: Iterable[int],
@@ -853,22 +1008,30 @@ def batch_update_photos(
     if ai_status is not None:
         updates.append("ai_status = ?")
         params.append(ai_status)
-    placeholders = ",".join("?" for _ in ids)
     with get_conn(db_path) as conn:
-        rows = conn.execute(
-            f"SELECT id FROM photos WHERE album_id = ? AND id IN ({placeholders})",
-            [album_id, *ids],
-        ).fetchall()
-        if len(rows) != len(ids):
+        found = 0
+        for batch in _chunks(ids):
+            placeholders = ",".join("?" for _ in batch)
+            found += len(
+                conn.execute(
+                    f"SELECT id FROM photos WHERE album_id = ? AND id IN ({placeholders})",
+                    [album_id, *batch],
+                ).fetchall()
+            )
+        if found != len(ids):
             raise ValueError("Uma ou mais fotografias não pertencem a este álbum.")
         if not updates:
             return 0
-        cur = conn.execute(
-            f"UPDATE photos SET {', '.join(updates)} "
-            f"WHERE album_id = ? AND id IN ({placeholders})",
-            [*params, album_id, *ids],
-        )
-        return cur.rowcount
+        updated = 0
+        for batch in _chunks(ids):
+            placeholders = ",".join("?" for _ in batch)
+            cur = conn.execute(
+                f"UPDATE photos SET {', '.join(updates)} "
+                f"WHERE album_id = ? AND id IN ({placeholders})",
+                [*params, album_id, *batch],
+            )
+            updated += cur.rowcount
+        return updated
 
 
 def remove_album_photos(
@@ -1004,12 +1167,16 @@ def update_photo_file_paths(
         return 0
     with get_conn(db_path) as conn:
         ids = list(path_updates)
-        placeholders = ",".join("?" for _ in ids)
-        rows = conn.execute(
-            f"SELECT id, file_path, paired_raw_path FROM photos "
-            f"WHERE album_id = ? AND id IN ({placeholders})",
-            [album_id, *ids],
-        ).fetchall()
+        rows = []
+        for batch in _chunks(ids):
+            placeholders = ",".join("?" for _ in batch)
+            rows.extend(
+                conn.execute(
+                    f"SELECT id, file_path, paired_raw_path FROM photos "
+                    f"WHERE album_id = ? AND id IN ({placeholders})",
+                    [album_id, *batch],
+                ).fetchall()
+            )
         if len(rows) != len(path_updates):
             raise ValueError("Não foi possível atualizar todos os caminhos das fotografias.")
 
