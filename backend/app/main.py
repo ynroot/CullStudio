@@ -441,6 +441,11 @@ def export_album(album_id: int, req: ExportRequest) -> Dict[str, Any]:
     album = database.get_album(album_id)
     if not album:
         raise HTTPException(status_code=404, detail="Álbum não encontrado")
+    if pipeline.is_album_pipeline_active(album_id):
+        raise HTTPException(
+            status_code=409,
+            detail="A análise deste álbum ainda está em curso. Aguarda que termine antes de exportar.",
+        )
     photos = database.get_album_photos(album_id)
 
     def persist_moved_photo_paths(path_updates: Dict[int, tuple[str, Optional[str]]]) -> None:

@@ -23,6 +23,8 @@ interface ImportSelection {
 interface HomeScreenProps {
   albums: AlbumSummary[];
   health: AIHealth | null;
+  homeError?: boolean;
+  onRetryHome?: () => void;
   onOpenAlbum: (albumId: number) => void;
   onDeleteAlbum: (albumId: number) => Promise<void>;
   onCancelAlbum: (albumId: number) => Promise<void>;
@@ -33,6 +35,8 @@ interface HomeScreenProps {
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   albums,
   health,
+  homeError,
+  onRetryHome,
   onOpenAlbum,
   onDeleteAlbum,
   onCancelAlbum,
@@ -178,6 +182,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {t("Álbuns Recentes ({count})", { count: albums.length })}
             </h3>
           </div>
+          {homeError && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              <span>{t("Não foi possível ligar ao backend. A tentar novamente…")}</span>
+              <button
+                onClick={onRetryHome}
+                className="shrink-0 rounded-md border border-amber-400/50 px-2 py-1 font-medium hover:bg-amber-400/10 transition"
+              >
+                {t("Tentar novamente")}
+              </button>
+            </div>
+          )}
           {actionError && (
             <div className="mb-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
               {actionError}
