@@ -6,6 +6,7 @@ import {
   Layers,
   Loader2,
   ScrollText,
+  Settings,
   Sparkles,
   Trash2,
   UploadCloud,
@@ -32,6 +33,7 @@ interface HomeScreenProps {
   onCancelAlbum: (albumId: number) => Promise<void>;
   onOpenImport: (selection?: ImportSelection) => void;
   onWarmupModels: () => Promise<void>;
+  onOpenPreferences: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -44,6 +46,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onCancelAlbum,
   onOpenImport,
   onWarmupModels,
+  onOpenPreferences,
 }) => {
   const { t } = useI18n();
   const [warming, setWarming] = useState(false);
@@ -123,6 +126,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
 
         <div className="no-drag flex items-center gap-3">
+          <button
+            onClick={onOpenPreferences}
+            aria-label={t("Preferências")}
+            title={t("Preferências")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700/80 bg-zinc-800/70 hover:bg-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 transition"
+          >
+            <Settings className="w-3.5 h-3.5 text-zinc-300" />
+            {t("Preferências")}
+          </button>
           <LanguageSelect />
           <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-[#0d0f14] px-3 py-1.5 text-xs text-zinc-300">
             <Cpu className="w-3.5 h-3.5 text-emerald-400" />
