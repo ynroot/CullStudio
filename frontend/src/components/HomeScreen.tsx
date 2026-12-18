@@ -126,6 +126,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <span>
               {health?.ai.mps_available ? t("Apple Silicon MPS") : t("CPU Vision")} ·{" "}
               {health?.ai.face_landmarker_cached ? t("MediaPipe Ready") : t("Fallback/Auto")}
+              {health?.ai.clip_error ? (
+                <span className="text-amber-400" title={health.ai.clip_error}>
+                  {" "}· {t("Scene AI unavailable — basic mode")}
+                </span>
+              ) : null}
             </span>
           </div>
           <button
