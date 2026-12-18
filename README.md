@@ -1,30 +1,48 @@
 # CullStudio
 
-CullStudio is a desktop app for reviewing photo shoots and using AI-assisted photo culling. It combines an Electron desktop shell, a React interface, and a local FastAPI/Python backend.
+CullStudio is a desktop app for AI-assisted photo culling. Import a shoot, let the local AI analyze every photo, review the keeper/reject suggestions, and export your selection to Lightroom Classic or Capture One — all on your own computer. Your photos never leave your machine: no uploads, no account.
+
+It combines an Electron desktop shell, a React interface, and a local FastAPI/Python backend.
 
 **Current version:** `1.0.1` (keep this in sync with the root `package.json` version).
 
 ## Features
 
-- Import RAW and common image formats from a folder or selected files.
-- Review photos, compare similar shots, and organize keepers.
-- Filter photos by AI status, scene category, rating, and other metadata, then remove matching entries from an album while choosing whether to keep the originals or send them (including paired RAW files) to the system Trash. Files referenced by another catalog entry are protected.
-- Filter all rejected photos (duplicates, AI rejects, and manual rejects), select up to 10 photos for synchronized comparison, and remove individual photos from the comparison.
-- Browse detected scene categories and step through detected face crops to their photos. Face identity grouping is not implemented yet.
-- Use technical and AI-assisted signals such as sharpness, faces, and scene category. For portraits with detected faces, eye sharpness takes priority over overall frame sharpness, so soft backgrounds do not alone cause an out-of-focus rejection.
-- In AI-Assisted mode, CullStudio shows keeper/reject recommendations while leaving every final decision for the photographer.
-- Reanalyze existing albums to refresh scene, face, and photo-quality analysis without replacing ratings or manual flags.
+### Cull faster
+
+- Import RAW and common image formats from a folder or selected files; paired RAW+JPEG files are handled together.
+- AI analysis, 100% local: sharpness, faces, closed eyes, scene category and duplicate detection. For portraits with detected faces, eye sharpness takes priority over overall frame sharpness, so soft backgrounds do not alone cause an out-of-focus rejection.
+- In AI-Assisted mode, CullStudio shows keeper/reject recommendations while leaving every final decision to the photographer.
+- Built for large albums: thousands of photos stay smooth during analysis and browsing, with photos appearing in batches while the AI works.
+- Review in grid, loupe and compare views with professional keyboard shortcuts (P/X, stars, color labels). Select up to 10 photos for synchronized comparison and remove individual photos from the comparison.
+- Filter by AI status, scene category, rating and other metadata; filter all rejected photos (duplicates, AI rejects and manual rejects); browse scene categories and step through detected face crops to their photos. Face identity grouping is not implemented yet.
+- Remove photos matching the current filters, choosing whether to keep the originals or send them (including paired RAW files) to the system Trash. Files referenced by another catalog entry are protected.
+
+### Learn from your corrections
+
 - Correct a photo's scene category or person/face presence; corrections are stored locally and used to suggest labels for highly similar photos.
+- Corrections are example-based local learning, not fine-tuning of the bundled AI models. CullStudio compares analyzed photo embeddings with your corrected examples and only surfaces suggestions above a high similarity threshold; review suggestions before applying them. Correcting a photo as having no people makes culling ignore its detected faces, while retaining the original detections for reference. Corrections persist in the local database and are removed if their album is deleted.
+- Reanalyze existing albums to refresh scene, face and photo-quality analysis without replacing ratings or manual flags.
 - Automatic scene detection compares multiple text descriptions per category; its displayed confidence is a relative model score, not a calibrated probability.
-- Export XMP sidecars or copy/move selected photos, optionally preserving their source subfolder structure.
-- Keep the photo catalog and processing on the local computer.
-- Choose Portuguese, English, or French; by default the interface follows the system language.
-- Use the matching light/dark CullStudio icon in the home screen and desktop window/dock as the operating system appearance changes.
+
+### Export your way
+
+- Export XMP sidecars for Lightroom Classic or Capture One, or copy/move selected photos, optionally preserving their source subfolder structure.
+- Export is blocked with a clear message while that album is still being analyzed, so files are never moved mid-analysis.
+
+### Reliability, safety and privacy
+
+- The photo catalog and processing stay on the local computer. AI model files may download the first time the app prepares its models; after they are cached, the app can work offline.
+- Interrupted analysis recovers itself when you reopen the app, with the analyzed photos visible.
+- Automatic database backup before internal upgrades; deleting an album also deletes its cache (thumbnails, previews, face crops) from disk.
+- Original photo files are never modified by the analysis.
+- The packaged app only trusts its own local backend, with a per-launch token.
+
+### Interface
+
+- Choose Portuguese, English or French; by default the interface follows the system language.
+- The matching light/dark CullStudio icon is used in the home screen and desktop window/dock as the operating system appearance changes.
 - Use the native macOS menu for About, Preferences, and manual update checks. Preferences persist local defaults for culling, workflow, privacy, language, and reopening the last album.
-
-AI model files may download the first time the app prepares its models. After they are cached, the app can work offline.
-
-Corrections are example-based local learning, not fine-tuning of the bundled AI models. CullStudio compares analyzed photo embeddings with your corrected examples and only surfaces suggestions above a high similarity threshold; review suggestions before applying them. Correcting a photo as having no people makes culling ignore its detected faces, while retaining the original detections for reference. Corrections persist in the local database and are removed if their album is deleted.
 
 ## AI and computer vision technologies
 
@@ -87,7 +105,7 @@ npm start
 
 ## AI models and local data
 
-Use **Pré-carregar IA** in the app to download/load model files before importing a large shoot. Model files and the local database are stored under the current user's `.cullstudio` directory. The first model download requires an internet connection.
+Use **Preload AI** in the app to download/load model files before importing a large shoot. Model files and the local database are stored under the current user's `.cullstudio` directory. The first model download requires an internet connection.
 
 Set `CULLSTUDIO_OFFLINE=1` to prevent model downloads; the app then uses its available fallbacks.
 
@@ -297,6 +315,7 @@ Before each release:
    ```
 
    Use `minor` or `major` instead of `patch` in both commands when appropriate.
+
 2. Update the **Current version** line near the top of this README to the same version.
 3. Run the complete backend tests, frontend/Electron build, and inspect `git diff`.
 4. Commit and push the version changes to `main`.
