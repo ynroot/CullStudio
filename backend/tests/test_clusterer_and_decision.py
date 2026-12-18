@@ -406,3 +406,43 @@ def test_ai_assisted_keeps_decisions_pending_and_exposes_recommendations():
     assert decisions[51]["ai_status"] == "pending"
     assert json.loads(decisions[50]["decision_details_json"])["ai_suggestion"] == "selected"
     assert json.loads(decisions[51]["decision_details_json"])["ai_suggestion"] == "duplicate"
+
+
+def test_cluster_duplicates_finds_exact_duplicate_far_apart():
+    base = _unit_vec(5)
+    photos = [
+        {"id": 1, "file_name": "IMG_01.jpg", "captured_ts": 100.0, "embedding": base, "dhash_int": "0123456789abcdef"},
+    ]
+    # 20 unrelated photos between the original and its exact copy: far
+    # beyond the recent-cluster window and any burst time window.
+    for i in range(20):
+        photos.append(
+            {
+                "id": 10 + i,
+                "file_name": f"IMG_{10 + i}.jpg",
+                "captured_ts": 200.0 + i * 60.0,
+                "embedding": _unit_vec(1000 + i),
+                "dhash_int": f"{0xF0F0F0F0F0F0F0F0 ^ (i * 0x1111111111111111):016x}",
+            }
+        )
+    photos.append(
+        {"id": 99, "file_name": "IMG_99.jpg", "captured_ts": 99999.0, "embedding": base.copy(), "dhash_int": "0123456789abcdef"}
+    )
+    stacks = cluster_duplicates(photos, similarity_threshold=0.86, time_window_sec=12.0)
+    dup_stack = [s for s in stacks if any(p["id"] == 1 for p in s)][0]
+    assert [p["id"] for p in dup_stack] == [1, 99]
+    assert len(stacks) == 21
+
+
+def test_cluster_duplicates_keeps_merely_similar_far_apart_separate():
+    base = _unit_vec(6)
+    # Similar (cos ~0.9) but not near-identical: outside the time window
+    # this must stay separate, e.g. two different shots of the same scene.
+    similar = base + 0.45 * _unit_vec(7)
+    similar = (similar / np.linalg.norm(similar)).astype(np.float32)
+    photos = [
+        {"id": 1, "file_name": "A.jpg", "captured_ts": 100.0, "embedding": base, "dhash_int": "0123456789abcdef"},
+        {"id": 2, "file_name": "B.jpg", "captured_ts": 100000.0, "embedding": similar, "dhash_int": "0123456789abcde0"},
+    ]
+    stacks = cluster_duplicates(photos, similarity_threshold=0.86, time_window_sec=12.0)
+    assert len(stacks) == 2

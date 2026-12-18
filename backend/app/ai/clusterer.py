@@ -62,4 +62,80 @@ def cluster_duplicates(
         if not assigned:
             clusters.append([photo])
 
-    return clusters
+    return _merge_distant_duplicates(clusters, similarity_threshold)
+
+
+def _merge_distant_duplicates(
+    clusters: List[List[Dict[str, Any]]],
+    similarity_threshold: float,
+) -> List[List[Dict[str, Any]]]:
+    """Merge stacks whose anchors are near-identical, wherever they sit.
+
+    Burst clustering above only compares against the last few stacks, which
+    is right for time-window grouping but misses exact/near-exact duplicates
+    separated by many other photos (re-imports, copied files, shuffled
+    albums). A very high anchor similarity is strong enough evidence on its
+    own, so merge those stacks regardless of distance or capture time.
+    """
+    if len(clusters) < 2:
+        return clusters
+    very_high = min(0.96, similarity_threshold + 0.07)
+    anchors = [cluster[0] for cluster in clusters]
+
+    # Union-find over cluster indexes.
+    parent = list(range(len(clusters)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i: int, j: int) -> None:
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[max(ri, rj)] = min(ri, rj)
+
+    # Fast path: identical dHash means identical structure.
+    by_dhash: Dict[str, int] = {}
+    for i, anchor in enumerate(anchors):
+        dh = anchor.get("dhash_int") or ""
+        if dh:
+            if dh in by_dhash:
+                union(i, by_dhash[dh])
+            else:
+                by_dhash[dh] = i
+
+    # Vectorized anchor-vs-anchor similarity when embeddings are available.
+    # _visual_similarity = 0.80*cos + 0.20*dhash_sim, so reaching very_high
+    # needs cos >= (very_high - 0.20) / 0.80; use that as a prefilter and
+    # confirm candidates with the exact blended similarity.
+    embeddings = [a.get("embedding") for a in anchors]
+    if all(isinstance(e, np.ndarray) for e in embeddings):
+        matrix = np.stack(embeddings).astype(np.float32)
+        cos_floor = max(0.0, (very_high - 0.20) / 0.80)
+        chunk = 512
+        for start in range(0, len(anchors), chunk):
+            sims = matrix[start:start + chunk] @ matrix.T
+            for offset in range(sims.shape[0]):
+                i = start + offset
+                for j in np.flatnonzero(sims[offset, i + 1:] >= cos_floor):
+                    j = int(j) + i + 1
+                    if find(i) != find(j) and _visual_similarity(anchors[i], anchors[j]) >= very_high:
+                        union(i, j)
+    else:
+        for i in range(len(anchors)):
+            for j in range(i + 1, len(anchors)):
+                if find(i) != find(j) and _visual_similarity(anchors[i], anchors[j]) >= very_high:
+                    union(i, j)
+
+    merged: Dict[int, List[Dict[str, Any]]] = {}
+    for i, cluster in enumerate(clusters):
+        merged.setdefault(find(i), []).extend(cluster)
+    result = list(merged.values())
+    for cluster in result:
+        cluster.sort(
+            key=lambda p: (float(p.get("captured_ts", 0.0)), str(p.get("file_name", "")), int(p["id"]))
+        )
+    result.sort(key=lambda c: (float(c[0].get("captured_ts", 0.0)), str(c[0].get("file_name", "")), int(c[0]["id"])))
+    return result
