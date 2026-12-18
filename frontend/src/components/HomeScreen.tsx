@@ -5,6 +5,7 @@ import {
   FolderPlus,
   Layers,
   Loader2,
+  ScrollText,
   Settings,
   Sparkles,
   Trash2,
