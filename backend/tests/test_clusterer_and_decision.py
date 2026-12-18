@@ -446,3 +446,17 @@ def test_cluster_duplicates_keeps_merely_similar_far_apart_separate():
     ]
     stacks = cluster_duplicates(photos, similarity_threshold=0.86, time_window_sec=12.0)
     assert len(stacks) == 2
+
+
+def test_cluster_duplicates_finds_tilted_copy_far_apart():
+    base = _unit_vec(8)
+    # Tilted/cropped copy: embedding cos ~0.96, dHash similarity ~0.75,
+    # blended ~0.92 -- below the old exact-duplicate bar, above the new one.
+    tilted = base + 0.29 * _unit_vec(9)
+    tilted = (tilted / np.linalg.norm(tilted)).astype(np.float32)
+    photos = [
+        {"id": 1, "file_name": "A.jpg", "captured_ts": 100.0, "embedding": base, "dhash_int": "0123456789abcdef"},
+        {"id": 2, "file_name": "B.jpg", "captured_ts": 100000.0, "embedding": tilted, "dhash_int": "0123456700000000"},
+    ]
+    stacks = cluster_duplicates(photos, similarity_threshold=0.86, time_window_sec=12.0)
+    assert len(stacks) == 1
