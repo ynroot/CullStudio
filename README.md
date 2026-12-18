@@ -42,20 +42,6 @@ It combines an Electron desktop shell, a React interface, and a local FastAPI/Py
 
 - Choose Portuguese, English or French; by default the interface follows the system language.
 - The matching light/dark CullStudio icon is used in the home screen and desktop window/dock as the operating system appearance changes.
-- Use the native macOS menu for About, Preferences, and manual update checks. Preferences persist local defaults for culling, workflow, privacy, language, and reopening the last album.
-
-## AI and computer vision technologies
-
-Some components are AI models or machine-learning frameworks, while others are classical computer vision or numerical computing libraries used alongside AI:
-
-- **OpenCLIP / CLIP — AI / multimodal models:** [OpenCLIP](https://github.com/mlfoundations/open_clip) and [CLIP](https://huggingface.co/docs/transformers/model_doc/clip) are open implementations of models that match images with text descriptions. CullStudio uses `ViT-B-32` with OpenAI pretrained weights for scene classification and image embeddings.
-- **MediaPipe Face Landmarker — AI / machine learning:** [Google MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) uses trained neural networks to detect faces, facial landmarks, expressions, and blendshapes on the local computer.
-- **PyTorch — AI / deep-learning framework:** [PyTorch](https://docs.pytorch.org/docs/stable/) runs the neural-network tensors used by OpenCLIP and provides CPU or Apple Silicon GPU (`MPS`) execution.
-- **HOG Person Detection — classical computer vision:** [Histogram of Oriented Gradients](https://docs.opencv.org/4.x/d2/d92/classcv_1_1HOGDescriptor.html) extracts shape features for person detection and normally uses a classifier such as a linear SVM; it is not a deep neural network.
-- **OpenCV — computer vision library:** [OpenCV](https://docs.opencv.org/4.x/) provides image filtering, sharpness, exposure, composition, accidental-frame checks, face fallback detection, HOG person detection, and dHash preprocessing.
-- **NumPy — numerical computing library:** [NumPy](https://numpy.org/doc/stable/) provides arrays and linear algebra used by PyTorch, OpenCV, embeddings, duplicate similarity, and the local learning engine. NumPy is not AI by itself.
-
-CullStudio also includes custom local logic for duplicate grouping, score calculation, culling decisions, dHash visual comparison, and corrections-based nearest-example learning. These components do not upload photos to a cloud AI service.
 
 The desktop app switches between `icon/darkMode.png` and `icon/clairMode.png` when the operating system appearance changes. The packaged installer icon uses the light variant as its static default; the running window and macOS Dock icon follow the current system appearance.
 
@@ -159,147 +145,42 @@ npm run build
 
 ## Build installers
 
-Build each installer on the target operating system. PyInstaller packages native Python/AI dependencies, so macOS, Windows, and Linux must be built on their respective platforms; native dependencies cannot be reliably cross-compiled.
+Build each installer on its matching operating system. PyInstaller bundles native Python/AI dependencies, so the backend cannot be cross-compiled from another OS.
 
-Prerequisites:
+Install the backend and packaging dependencies in `backend/.venv`, then run the matching command from the project root:
 
-- Node.js 22 and npm
-- Python 3.12
-- Git
-- macOS: Xcode Command Line Tools
-- Windows: Python on `PATH`, PowerShell, and Microsoft Visual C++ build tools
-- Linux: build tools and FUSE/AppImage libraries
+```sh
+npm ci
+npm ci --prefix frontend
+```
 
-The installers are written to `release/`:
+```sh
+# macOS
+backend/.venv/bin/python -m pip install -r backend/requirements.txt -r backend/requirements-build.txt
+npm run release:mac
+```
+
+```powershell
+# Windows PowerShell
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt -r backend\requirements-build.txt
+npm run release:win
+```
+
+```sh
+# Linux
+backend/.venv/bin/python -m pip install -r backend/requirements.txt -r backend/requirements-build.txt
+npm run release:linux
+```
+
+Installers are written to the root `release/` folder:
 
 - macOS: `.dmg` and `.zip`
-- Windows: NSIS `.exe`
+- Windows: NSIS `.exe` installer
 - Linux: `.AppImage` and `.deb`
 
-The installers are currently unsigned/notarized. macOS Gatekeeper and Windows SmartScreen may show security warnings. Code signing and notarization are required for public distribution without warnings. A local macOS build targets the architecture of the build machine (`arm64` on Apple Silicon or `x64` on Intel).
+The installers are currently unsigned. macOS Gatekeeper and Windows SmartScreen may show a security warning; code signing is recommended for public distribution. A macOS build only targets the architecture of the build machine unless a separate native build is configured.
 
-The **Open in Lightroom Classic/Capture One** action is macOS-only.
-
-### macOS step by step
-
-1. Clone or update the project and open it in Terminal:
-
-   ```sh
-   cd /path/to/CullStudio
-   git switch main
-   git pull --rebase
-   ```
-
-2. Install Node dependencies:
-
-   ```sh
-   npm ci
-   npm ci --prefix frontend
-   ```
-
-3. Create the Python environment only if `backend/.venv` does not exist:
-
-   ```sh
-   python3 -m venv backend/.venv
-   ```
-
-4. Install the runtime and build dependencies:
-
-   ```sh
-   backend/.venv/bin/python -m pip install --upgrade pip
-   backend/.venv/bin/python -m pip install -r backend/requirements.txt -r backend/requirements-build.txt
-   ```
-
-5. Run tests and build checks:
-
-   ```sh
-   backend/.venv/bin/python -m pytest -q
-   npm run build
-   ```
-
-6. Generate the macOS DMG and ZIP:
-
-   ```sh
-   npm run release:mac
-   ```
-
-7. Open the artifact matching the machine architecture:
-
-   ```sh
-   ls -lh release/CullStudio-*-mac-*.dmg release/CullStudio-*-mac-*.zip
-   open release/CullStudio-1.0.1-mac-arm64.dmg
-   ```
-
-   Replace the example filename with the arm64 or x64 artifact for the machine. Drag CullStudio into **Applications**. Because the build is unsigned, right-click and choose **Open** if macOS asks for confirmation on first launch.
-
-### Windows step by step
-
-1. Clone or update the repository and open PowerShell in the project root.
-2. Install Node dependencies:
-
-   ```powershell
-   npm ci
-   npm ci --prefix frontend
-   ```
-
-3. Create the Python environment and install dependencies:
-
-   ```powershell
-   py -3.12 -m venv backend\.venv
-   backend\.venv\Scripts\python.exe -m pip install --upgrade pip
-   backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt -r backend\requirements-build.txt
-   ```
-
-4. Run tests and build checks:
-
-   ```powershell
-   backend\.venv\Scripts\python.exe -m pytest -q
-   npm run build
-   ```
-
-5. Generate the NSIS installer:
-
-   ```powershell
-   npm run release:win
-   ```
-
-6. Run the `.exe` installer from `release/`. Unsigned installers may trigger Windows SmartScreen.
-
-### Linux step by step
-
-Ubuntu/Debian example:
-
-1. Install system build support:
-
-   ```sh
-   sudo apt-get update
-   sudo apt-get install -y python3.12 python3.12-venv python3-pip libfuse2 build-essential
-   ```
-
-2. Install project dependencies:
-
-   ```sh
-   npm ci
-   npm ci --prefix frontend
-   python3.12 -m venv backend/.venv
-   backend/.venv/bin/python -m pip install --upgrade pip
-   backend/.venv/bin/python -m pip install -r backend/requirements.txt -r backend/requirements-build.txt
-   ```
-
-3. Run tests and build checks:
-
-   ```sh
-   backend/.venv/bin/python -m pytest -q
-   npm run build
-   ```
-
-4. Generate the AppImage and Debian package:
-
-   ```sh
-   npm run release:linux
-   ```
-
-5. Install or run the generated files from `release/`.
+The **Open in Lightroom Classic/Capture One** action currently uses macOS-specific app launching; that integration is not yet available on Windows or Linux.
 
 ## Version and releases
 
@@ -307,7 +188,7 @@ The root `package.json` version is the source of truth for the app version and i
 
 Before each release:
 
-1. Update the root and frontend versions, together with both lockfiles. For example, for a patch release:
+1. Update the version in the root `package.json` and `package-lock.json`, then increment the frontend package version too. For example, to increment both patch versions from the project root, run:
 
    ```sh
    npm version patch --no-git-tag-version
@@ -317,23 +198,22 @@ Before each release:
    Use `minor` or `major` instead of `patch` in both commands when appropriate.
 
 2. Update the **Current version** line near the top of this README to the same version.
-3. Run the complete backend tests, frontend/Electron build, and inspect `git diff`.
-4. Commit and push the version changes to `main`.
+3. Run the tests and `npm run build`, then commit and push the changes.
 
 ### Build an installer locally
 
-Follow the OS-specific instructions in [Build installers](#build-installers), then run the matching command from the project root:
+Build on the operating system you are targeting (the Python backend contains native dependencies). Install the build requirements as described in [Build installers](#build-installers), then run one of these from the project root:
 
 ```sh
-npm run release:mac    # macOS
-npm run release:linux  # Linux
+npm run release:mac
+npm run release:linux
 ```
 
 ```powershell
-npm run release:win    # Windows
+npm run release:win
 ```
 
-Do not run a release command on a different operating system: the native Python dependencies and Electron installer format require the matching platform. The installers are created in `release/` and remain unsigned unless signing and notarization are configured.
+The installers are created in `release/`. macOS builds target the architecture of the build machine. The current packages are unsigned; signing/notarization is required to avoid operating-system security warnings for public distribution.
 
 ### Publish a GitHub Release
 
@@ -345,3 +225,5 @@ git push origin v1.0.1
 ```
 
 Replace `v1.0.1` with the version in `package.json`, prefixed with `v`. The tag must point to the commit containing the updated package files and README version. GitHub Actions then builds and publishes the installers; the local `release/` folder is not committed to Git.
+
+- Use the native macOS menu for About, Preferences, and manual update checks. Preferences persist local defaults for culling, workflow, privacy, language, and reopening the last album.
