@@ -79,7 +79,11 @@ def _merge_distant_duplicates(
     """
     if len(clusters) < 2:
         return clusters
-    very_high = min(0.96, similarity_threshold + 0.07)
+    # Tilted/cropped/edited copies of the same photo score a little below
+    # exact duplicates, so the distant bar sits closer to the burst
+    # threshold (0.90 on Balanced) while staying well above the similarity
+    # of merely similar scenes.
+    very_high = min(0.94, similarity_threshold + 0.04)
     anchors = [cluster[0] for cluster in clusters]
 
     # Union-find over cluster indexes.
@@ -121,7 +125,14 @@ def _merge_distant_duplicates(
                 i = start + offset
                 for j in np.flatnonzero(sims[offset, i + 1:] >= cos_floor):
                     j = int(j) + i + 1
-                    if find(i) != find(j) and _visual_similarity(anchors[i], anchors[j]) >= very_high:
+                    # Also require a near-identical embedding on its own, so
+                    # merely similar scenes with a coincidentally close
+                    # dHash stay separate.
+                    if (
+                        find(i) != find(j)
+                        and float(sims[offset, j]) >= 0.94
+                        and _visual_similarity(anchors[i], anchors[j]) >= very_high
+                    ):
                         union(i, j)
     else:
         for i in range(len(anchors)):
