@@ -5,6 +5,7 @@ import { ImportModal } from "./components/ImportModal";
 import { Workspace } from "./components/Workspace";
 import { I18nProvider } from "./i18n";
 import { AIHealth, AlbumSummary, CullingSettings } from "./types/cull";
+import { loadAppPreferences, PreferencesModal } from "./components/PreferencesModal";
 
 interface ImportSelection {
   folderPath?: string;
@@ -14,10 +15,18 @@ interface ImportSelection {
 const AppContent: React.FC = () => {
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
   const [health, setHealth] = useState<AIHealth | null>(null);
-  const [activeAlbumId, setActiveAlbumId] = useState<number | null>(null);
   const [importSelection, setImportSelection] = useState<ImportSelection | undefined>(undefined);
   const [showImport, setShowImport] = useState(false);
   const [homeError, setHomeError] = useState(false);
+  const [showPreferences, setShowPreferences] = useState(false);
+  const [preferences, setPreferences] = useState(loadAppPreferences);
+  const [activeAlbumId, setActiveAlbumId] = useState<number | null>(() => {
+    const saved = loadAppPreferences();
+    if (!saved.reopenLastAlbum) return null;
+    const raw = window.localStorage.getItem("cullstudio.last-album-id");
+    const id = Number(raw);
+    return Number.isInteger(id) && id > 0 ? id : null;
+  });
 
   const refreshHome = useCallback(async () => {
     try {
@@ -39,6 +48,31 @@ const AppContent: React.FC = () => {
     }, 2500);
     return () => window.clearInterval(id);
   }, [activeAlbumId, refreshHome]);
+
+  useEffect(() => {
+    const removeListener = window.cullAPI?.onOpenPreferences(() => setShowPreferences(true));
+    // Renderer fallback for Cmd/Ctrl+, so Preferences also opens with an
+    // album open (and in browser dev, where there is no Electron menu).
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+        event.preventDefault();
+        setShowPreferences(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      removeListener?.();
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeAlbumId !== null && preferences.reopenLastAlbum) {
+      window.localStorage.setItem("cullstudio.last-album-id", String(activeAlbumId));
+    } else if (activeAlbumId === null && !preferences.reopenLastAlbum) {
+      window.localStorage.removeItem("cullstudio.last-album-id");
+    }
+  }, [activeAlbumId, preferences.reopenLastAlbum]);
 
   const handleCreateAlbum = async (payload: {
     name: string;
@@ -69,44 +103,57 @@ const AppContent: React.FC = () => {
     setHealth((prev) => (prev ? { ...prev, ai: res.ai } : { ok: true, ai: res.ai }));
   };
 
-  if (activeAlbumId !== null) {
-    return (
-      <Workspace
-        albumId={activeAlbumId}
-        onBack={() => {
-          setActiveAlbumId(null);
-          refreshHome();
-        }}
-      />
-    );
-  }
-
   return (
     <>
-      <HomeScreen
-        albums={albums}
-        health={health}
-        homeError={homeError}
-        onRetryHome={refreshHome}
-        onOpenAlbum={setActiveAlbumId}
-        onDeleteAlbum={handleDeleteAlbum}
-        onCancelAlbum={handleCancelAlbum}
-        onOpenImport={(selection) => {
-          setImportSelection(selection);
-          setShowImport(true);
-        }}
-        onWarmupModels={handleWarmup}
-      />
-
-      {showImport && (
-        <ImportModal
-          initialFolder={importSelection?.folderPath}
-          initialSelectedFiles={importSelection?.selectedFiles}
-          onClose={() => {
-            setShowImport(false);
-            setImportSelection(undefined);
+      {activeAlbumId !== null ? (
+        <Workspace
+          albumId={activeAlbumId}
+          preferencesOpen={showPreferences}
+          onOpenPreferences={() => setShowPreferences(true)}
+          onBack={() => {
+            setActiveAlbumId(null);
+            refreshHome();
           }}
-          onSubmit={handleCreateAlbum}
+        />
+      ) : (
+        <>
+          <HomeScreen
+            albums={albums}
+            health={health}
+            homeError={homeError}
+            onRetryHome={refreshHome}
+            onOpenAlbum={setActiveAlbumId}
+            onDeleteAlbum={handleDeleteAlbum}
+            onCancelAlbum={handleCancelAlbum}
+            onOpenImport={(selection) => {
+              setImportSelection(selection);
+              setShowImport(true);
+            }}
+            onWarmupModels={handleWarmup}
+            onOpenPreferences={() => setShowPreferences(true)}
+          />
+
+          {showImport && (
+            <ImportModal
+              initialFolder={importSelection?.folderPath}
+              initialSelectedFiles={importSelection?.selectedFiles}
+              onClose={() => {
+                setShowImport(false);
+                setImportSelection(undefined);
+              }}
+              onSubmit={handleCreateAlbum}
+            />
+          )}
+        </>
+      )}
+
+      {showPreferences && (
+        <PreferencesModal
+          onClose={() => setShowPreferences(false)}
+          onSave={(next) => {
+            setPreferences(next);
+            setShowPreferences(false);
+          }}
         />
       )}
     </>

@@ -21,6 +21,7 @@ _clip_bundle: Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], str]] = Non
 # latching for the whole process lifetime (transient network errors).
 _RETRY_COOLDOWN_SECONDS = 60.0
 _clip_failed_at: Optional[float] = None
+_clip_error: Optional[str] = None
 _face_landmarker_path: Optional[Path] = None
 _face_failed_at: Optional[float] = None
 
@@ -90,6 +91,7 @@ def ensure_face_landmarker_model() -> Optional[Path]:
         if _face_failed_at is not None and time.monotonic() - _face_failed_at < _RETRY_COOLDOWN_SECONDS:
             return None
         if os.environ.get("CULLSTUDIO_OFFLINE") == "1":
+            _clip_error = "offline mode (CULLSTUDIO_OFFLINE=1)"
             return None
         tmp = target.with_suffix(".tmp")
         try:
@@ -113,7 +115,7 @@ def ensure_face_landmarker_model() -> Optional[Path]:
 
 def get_clip_bundle() -> Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], str]]:
     """Returns (model, preprocess, tokenizer, text_features, labels, device) or None."""
-    global _clip_bundle, _clip_failed_at
+    global _clip_bundle, _clip_failed_at, _clip_error
     if _clip_bundle is not None:
         return _clip_bundle
     with _lock:
@@ -122,6 +124,7 @@ def get_clip_bundle() -> Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], 
         if _clip_failed_at is not None and time.monotonic() - _clip_failed_at < _RETRY_COOLDOWN_SECONDS:
             return None
         if os.environ.get("CULLSTUDIO_OFFLINE") == "1":
+            _clip_error = "offline mode (CULLSTUDIO_OFFLINE=1)"
             return None
         try:
             import open_clip
@@ -145,11 +148,13 @@ def get_clip_bundle() -> Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], 
                     class_feature = class_feature / class_feature.norm()
                     class_features.append(class_feature)
                 text_features = torch.stack(class_features)
+            _clip_error = None
             _clip_bundle = (model, preprocess, tokenizer, text_features, labels, device)
             logger.info("Loaded OpenCLIP %s (%s) on %s", config.CLIP_MODEL_NAME, config.CLIP_PRETRAINED, device)
             return _clip_bundle
         except Exception as exc:
             _clip_failed_at = time.monotonic()
+            _clip_error = f"{type(exc).__name__}: {exc}"
             logger.warning("Could not load OpenCLIP (%s); using local visual embedding fallback.", exc)
             return None
 
@@ -159,5 +164,6 @@ def get_ai_runtime_status() -> Dict[str, Any]:
         "mps_available": bool(torch.backends.mps.is_available()),
         "face_landmarker_cached": config.FACE_LANDMARKER_PATH.exists(),
         "clip_loaded": _clip_bundle is not None,
+        "clip_error": _clip_error,
         "clip_model": f"{config.CLIP_MODEL_NAME}/{config.CLIP_PRETRAINED}",
     }

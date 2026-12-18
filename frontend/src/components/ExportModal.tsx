@@ -3,6 +3,7 @@ import { CheckCircle2, Copy, Download, ExternalLink, FileCode2, FolderInput, Fol
 import { api } from "../api/client";
 import { AlbumSummary } from "../types/cull";
 import { useI18n } from "../i18n";
+import { loadAppPreferences } from "./PreferencesModal";
 
 interface ExportModalProps {
   album: AlbumSummary;
@@ -18,11 +19,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onExportComplete,
 }) => {
   const { t } = useI18n();
+  const preferences = loadAppPreferences();
   const [mode, setMode] = useState<"xmp_sidecar" | "copy_selected" | "move_selected">("xmp_sidecar");
   const [filterScope, setFilterScope] = useState<"selected_or_picked" | "rating_gte_1">("selected_or_picked");
   const [destFolder, setDestFolder] = useState("");
-  const [preserveFolderStructure, setPreserveFolderStructure] = useState(false);
-  const [includePairedRaw, setIncludePairedRaw] = useState(true);
+  const [preserveFolderStructure, setPreserveFolderStructure] = useState(preferences.preserveFolderStructure);
+  const [includePairedRaw, setIncludePairedRaw] = useState(preferences.includePairedRaw);
   const [writeXmpForAll, setWriteXmpForAll] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +74,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (!result || result.exported_paths.length === 0) return;
     await window.cullAPI?.openInExternalApp(appName, result.exported_paths);
   };
+
+  const preferredExternalApp = preferences.externalApp;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
@@ -253,14 +257,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     onClick={() => openInApp("Adobe Lightroom Classic")}
-                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-100"
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-100 ${
+                      preferredExternalApp === "Adobe Lightroom Classic"
+                        ? "border border-emerald-500/50 bg-emerald-500/10"
+                        : "bg-zinc-800 hover:bg-zinc-700"
+                    }`}
                   >
                     <ExternalLink className="w-3 h-3 text-sky-400" />
                     {t("Abrir no Lightroom Classic")}
                   </button>
                   <button
                     onClick={() => openInApp("Capture One")}
-                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-100"
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-100 ${
+                      preferredExternalApp === "Capture One"
+                        ? "border border-emerald-500/50 bg-emerald-500/10"
+                        : "bg-zinc-800 hover:bg-zinc-700"
+                    }`}
                   >
                     <ExternalLink className="w-3 h-3 text-amber-400" />
                     {t("Abrir no Capture One")}

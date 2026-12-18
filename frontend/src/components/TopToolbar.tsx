@@ -9,6 +9,7 @@ import {
   Loader2,
   Maximize2,
   RotateCcw,
+  Settings,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
@@ -25,6 +26,7 @@ interface TopToolbarProps {
   onChangeThumbSize: (n: number) => void;
   onBack: () => void;
   onOpenSettings: () => void;
+  onOpenPreferences: () => void;
   onOpenExport: () => void;
   onReanalyze: () => void;
   isReanalyzing: boolean;
@@ -43,6 +45,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onChangeThumbSize,
   onBack,
   onOpenSettings,
+  onOpenPreferences,
   onOpenExport,
   onReanalyze,
   isReanalyzing,
@@ -217,6 +220,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
           <span className="max-[1600px]:hidden">{t("Regras IA")}</span>
+        </button>
+
+        <button
+          onClick={onOpenPreferences}
+          aria-label={t("Preferências")}
+          title={t("Preferências")}
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-700/80 bg-zinc-800/80 px-2 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-zinc-700"
+        >
+          <Settings className="w-3.5 h-3.5 text-zinc-300" />
+          <span className="max-[1600px]:hidden">{t("Preferências")}</span>
         </button>
 
         <button

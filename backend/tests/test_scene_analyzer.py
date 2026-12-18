@@ -71,3 +71,19 @@ def test_auto_profile_keeps_detected_scene_when_multiple_faces_are_present():
     }
 
     assert _resolve_category(photo, settings) == "sports_action"
+
+
+def test_scene_sanity_rules_reconcile_people_and_scenery():
+    from app.ai.scene_analyzer import apply_scene_sanity_rules
+
+    # Face/person present cannot be pure scenery.
+    assert apply_scene_sanity_rules("landscape", face_count=1, has_person=True) == "portrait"
+    assert apply_scene_sanity_rules("product", face_count=0, has_person=True) == "portrait"
+    # Wedding with people stays wedding.
+    assert apply_scene_sanity_rules("wedding_event", face_count=2, has_person=True) == "wedding_event"
+    # No person cannot be portrait/wedding/sports.
+    assert apply_scene_sanity_rules("portrait", face_count=0, has_person=False) == "landscape"
+    assert apply_scene_sanity_rules("wedding_event", face_count=0, has_person=False) == "landscape"
+    # Consistent labels pass through.
+    assert apply_scene_sanity_rules("landscape", face_count=0, has_person=False) == "landscape"
+    assert apply_scene_sanity_rules("portrait", face_count=1, has_person=True) == "portrait"

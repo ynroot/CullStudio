@@ -12,6 +12,7 @@ import {
   SessionProfile,
 } from "../types/cull";
 import { useI18n } from "../i18n";
+import { loadAppPreferences } from "./PreferencesModal";
 
 interface ImportModalProps {
   initialFolder?: string;
@@ -63,8 +64,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [folderPath, setFolderPath] = useState(initialFolder);
   const [selectedFiles, setSelectedFiles] = useState(initialSelectedFiles);
   const [albumName, setAlbumName] = useState("");
-  const [includeSubfolders, setIncludeSubfolders] = useState(true);
-  const [settings, setSettings] = useState<CullingSettings>(DEFAULT_SETTINGS);
+  const preferences = loadAppPreferences();
+  const [includeSubfolders, setIncludeSubfolders] = useState(preferences.includeSubfolders);
+  const [settings, setSettings] = useState<CullingSettings>({
+    ...DEFAULT_SETTINGS,
+    ...preferences.defaultCulling,
+  });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inspection, setInspection] = useState<FolderInspection | null>(null);

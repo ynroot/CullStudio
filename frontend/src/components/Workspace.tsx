@@ -28,6 +28,8 @@ import { useI18n } from "../i18n";
 interface WorkspaceProps {
   albumId: number;
   onBack: () => void;
+  preferencesOpen: boolean;
+  onOpenPreferences: () => void;
 }
 
 const DEFAULT_FILTERS: FilterState = {
@@ -42,7 +44,7 @@ const DEFAULT_FILTERS: FilterState = {
   sortBy: "capture",
 };
 
-export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
+export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferencesOpen, onOpenPreferences }) => {
   const { t } = useI18n();
   const [apiBase, setApiBase] = useState("");
   const [album, setAlbum] = useState<AlbumSummary | null>(null);
@@ -350,7 +352,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   }, []);
 
   useKeyboardShortcuts({
-    enabled: !showSettings && !showExport,
+    enabled: !showSettings && !showExport && !preferencesOpen,
     onNavigate: navigate,
     onSetRating: (r) => {
       if (activePhoto) updatePhotoPatch(activePhoto.id, { rating: r });
@@ -484,6 +486,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         onChangeThumbSize={setThumbSize}
         onBack={onBack}
         onOpenSettings={() => setShowSettings(true)}
+        onOpenPreferences={onOpenPreferences}
         onOpenExport={() => setShowExport(true)}
         onReanalyze={handleReanalyze}
         isReanalyzing={isReanalyzing}
