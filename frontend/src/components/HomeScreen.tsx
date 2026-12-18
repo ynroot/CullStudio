@@ -5,6 +5,7 @@ import {
   FolderPlus,
   Layers,
   Loader2,
+  ScrollText,
   Sparkles,
   Trash2,
   UploadCloud,
@@ -14,6 +15,7 @@ import darkModeIcon from "../../../icon/darkMode.png";
 import clairModeIcon from "../../../icon/clairMode.png";
 import { AIHealth, AlbumSummary } from "../types/cull";
 import { LanguageSelect, useI18n } from "../i18n";
+import { CullLogsModal } from "./CullLogsModal";
 
 interface ImportSelection {
   folderPath?: string;
@@ -48,6 +50,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [dragOver, setDragOver] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionAlbumId, setActionAlbumId] = useState<number | null>(null);
+  const [showLogs, setShowLogs] = useState(false);
 
   const handleWarmup = async () => {
     setWarming(true);
@@ -126,8 +129,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <span>
               {health?.ai.mps_available ? t("Apple Silicon MPS") : t("CPU Vision")} ·{" "}
               {health?.ai.face_landmarker_cached ? t("MediaPipe Ready") : t("Fallback/Auto")}
+              {health?.ai.clip_error ? (
+                <span className="text-amber-400" title={health.ai.clip_error}>
+                  {" "}· {t("Scene AI unavailable — basic mode")}
+                </span>
+              ) : null}
             </span>
           </div>
+          <button
+            onClick={() => setShowLogs(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700/80 bg-zinc-800/70 hover:bg-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-200 transition"
+          >
+            <ScrollText className="w-3.5 h-3.5 text-emerald-400" />
+            {t("Cull logs")}
+          </button>
           <button
             onClick={handleWarmup}
             disabled={warming}
@@ -149,6 +164,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </button>
         </div>
       </header>
+      {showLogs && <CullLogsModal onClose={() => setShowLogs(false)} />}
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 space-y-8">
         {/* Drop Zone */}

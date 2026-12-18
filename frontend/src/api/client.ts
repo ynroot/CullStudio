@@ -78,8 +78,26 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export async function downloadCullLog(runId: string, format: "txt" | "json" | "csv"): Promise<void> {
+  const base = await getApiBase();
+  const token = await getApiToken();
+  const res = await fetch(`${base}/api/cull-logs/${encodeURIComponent(runId)}/export?format=${format}`, {
+    headers: token ? { "X-CullStudio-Token": token } : {},
+  });
+  if (!res.ok) throw new Error(`Erro ${res.status}`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `cull-log-${runId}.${format}`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const api = {
   health: () => req<AIHealth>("/api/health"),
+  listCullLogs: () => req<any[]>("/api/cull-logs"),
+  getCullLog: (runId: string) => req<any>(`/api/cull-logs/${encodeURIComponent(runId)}`),
   warmupModels: () => req<{ ok: boolean; ai: AIHealth["ai"] }>("/api/models/warmup", { method: "POST" }),
   listAlbums: () => req<AlbumSummary[]>("/api/albums"),
   getAlbum: (albumId: number) => req<AlbumSummary>(`/api/albums/${albumId}`),

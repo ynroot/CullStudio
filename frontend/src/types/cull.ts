@@ -158,6 +158,7 @@ export interface AIHealth {
     mps_available: boolean;
     face_landmarker_cached: boolean;
     clip_loaded: boolean;
+    clip_error?: string | null;
     clip_model: string;
   };
 }
