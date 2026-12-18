@@ -87,3 +87,7 @@ def test_scene_sanity_rules_reconcile_people_and_scenery():
     # Consistent labels pass through.
     assert apply_scene_sanity_rules("landscape", face_count=0, has_person=False) == "landscape"
     assert apply_scene_sanity_rules("portrait", face_count=1, has_person=True) == "portrait"
+    # Confident scenery + no face: weak HOG person signal must not force portrait.
+    assert apply_scene_sanity_rules("landscape", face_count=0, has_person=True, confidence=0.8) == "landscape"
+    # Low-confidence scenery + person signal still reconciles to portrait.
+    assert apply_scene_sanity_rules("landscape", face_count=0, has_person=True, confidence=0.3) == "portrait"
