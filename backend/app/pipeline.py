@@ -13,7 +13,8 @@ from typing import Any, Callable, Dict, List, Optional
 import cv2
 import numpy as np
 
-from . import database
+from . import cull_log, database
+from .ai.model_manager import get_ai_runtime_status
 from .ai.decision_engine import run_culling_decisions
 from .ai.face_analyzer import analyze_faces, analyze_person_focus
 from .ai.scene_analyzer import analyze_scene_and_embedding
@@ -192,8 +193,20 @@ def recompute_album_cull(
         db_path=db_path,
         analyzed_only=analyzed_only,
     )
+    started = time.monotonic()
     decisions = run_culling_decisions(features, settings)
     database.save_culling_decisions(decisions, db_path=db_path)
+    album = database.get_album(album_id, db_path=db_path)
+    cull_log.record_cull_run(
+        album_id=album_id,
+        album_name=getattr(album, "name", "") or "",
+        kind="cull",
+        settings=settings.model_dump() if hasattr(settings, "model_dump") else dict(settings),
+        ai_runtime=get_ai_runtime_status(),
+        features=features,
+        decisions=decisions,
+        duration_sec=round(time.monotonic() - started, 3),
+    )
     _emit(album_id, {"type": "cull_updated", "album_id": album_id})
     return len(decisions)
 
