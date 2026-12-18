@@ -82,6 +82,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     new Map<number, { rating?: number; color_label?: ColorLabel; user_flag?: UserFlag }>()
   );
 
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+
   const applyPhotos = useCallback((phs: Photo[]) => {
     const merged = dirtyPatches.current.size
       ? phs.map((p) => {
@@ -130,7 +133,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
 
   useEffect(() => {
     getApiBase().then(setApiBase);
-    loadData();
+    // If the album no longer exists (404), go back home instead of
+    // staying on the loading screen forever.
+    loadData().catch(() => onBackRef.current());
   }, [loadData]);
 
   // Poll only the album summary while scanning/analyzing as backup to

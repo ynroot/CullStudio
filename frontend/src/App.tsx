@@ -33,6 +33,15 @@ const AppContent: React.FC = () => {
       const [h, list] = await Promise.all([api.health(), api.listAlbums()]);
       setHealth(h);
       setAlbums(list);
+      // A saved "last album" may have been deleted since; never reopen
+      // an album that no longer exists (the workspace would load forever).
+      setActiveAlbumId((prev) => {
+        if (prev !== null && !list.some((a) => a.id === prev)) {
+          window.localStorage.removeItem("cullstudio.last-album-id");
+          return null;
+        }
+        return prev;
+      });
       setHomeError(false);
     } catch {
       // Backend may still be starting up; the banner offers a retry
