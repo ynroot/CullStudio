@@ -102,6 +102,8 @@ def _build_xmp_content(media_path: Path, rating: int, label: str) -> bytes:
 
 
 def _filter_target_photos(photos: List[PhotoOut], req: ExportRequest) -> List[PhotoOut]:
+    if req.filter_scope == "all":
+        return list(photos)
     if req.filter_scope == "custom_ids" and req.photo_ids is not None:
         id_set = set(req.photo_ids)
         return [p for p in photos if p.id in id_set]

@@ -192,6 +192,7 @@ class ExportRequest(BaseModel):
     destination_folder: Optional[str] = None
     preserve_folder_structure: bool = False
     include_paired_raw: bool = True
-    filter_scope: Literal["selected_or_picked", "rating_gte_1", "custom_ids"] = "selected_or_picked"
-    photo_ids: Optional[List[int]] = Field(None, max_length=20000)
+    filter_scope: Literal["selected_or_picked", "rating_gte_1", "custom_ids", "all"] = "selected_or_picked"
+    # Large albums: a filtered selection can legitimately exceed 20k photos.
+    photo_ids: Optional[List[int]] = Field(None, max_length=200000)
     write_xmp_for_all: bool = True

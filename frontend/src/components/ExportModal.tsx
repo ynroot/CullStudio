@@ -92,8 +92,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         destination_folder: mode === "xmp_sidecar" ? undefined : destFolder.trim(),
         preserve_folder_structure: mode !== "xmp_sidecar" && preserveFolderStructure,
         include_paired_raw: includePairedRaw,
-        filter_scope: "custom_ids",
-        photo_ids: scopeIds[filterScope],
+        // Keepers/rated/all are computed by the backend (no ID list to
+        // send, so huge albums work); the other scopes send exact IDs.
+        filter_scope:
+          filterScope === "keepers"
+            ? "selected_or_picked"
+            : filterScope === "rated"
+              ? "rating_gte_1"
+              : filterScope === "all"
+                ? "all"
+                : "custom_ids",
+        photo_ids:
+          filterScope === "keepers" || filterScope === "rated" || filterScope === "all"
+            ? undefined
+            : scopeIds[filterScope],
         write_xmp_for_all: writeXmpForAll,
       });
       setResult(res);
