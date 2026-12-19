@@ -158,7 +158,7 @@ def run_culling_decisions(
     photos: List[Dict[str, Any]],
     settings: CullingSettings,
 ) -> List[Dict[str, Any]]:
-    """Clusters duplicates and assigns Aftershoot-style culling statuses and reasons."""
+    """Clusters duplicates and assigns culling statuses and reasons."""
     if not photos:
         return []
 

@@ -231,7 +231,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         )}
       </section>
 
-      {/* Face & Eye Loupe (Signature Aftershoot panel) */}
+      {/* Face & Eye Loupe */}
       <div>
         <div className="flex items-center justify-between mb-2">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">

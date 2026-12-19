@@ -454,7 +454,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 {(
                   [
                     { id: "conservative", title: "Conservador", sub: "Mantém variações e até 2/grupo" },
-                    { id: "balanced", title: "Equilibrado", sub: "Padrão Aftershoot (1 melhor/grupo)" },
+                    { id: "balanced", title: "Equilibrado", sub: "Padrão recomendado (1 melhor/grupo)" },
                     { id: "aggressive", title: "Agressivo", sub: "Entrega enxuta, exige foco alto" },
                   ] as const
                 ).map((lvl) => {
