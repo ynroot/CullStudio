@@ -58,18 +58,48 @@ export const CullLogsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                   <span className="text-sm font-bold">{selected.album_name}</span>
                   <span className="text-zinc-500">{new Date(selected.started_at).toLocaleString()}</span>
                   <span className="ml-auto flex gap-2">
-                    {(["txt", "json", "csv"] as const).map((fmt) => (
+                    {(["report", "txt", "json", "csv"] as const).map((fmt) => (
                       <button key={fmt} onClick={() => downloadCullLog(selected.run_id, fmt)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-2 py-1 hover:bg-zinc-800">
-                        <Download className="h-3 w-3" />{fmt.toUpperCase()}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 hover:bg-zinc-800 ${fmt === "report" ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-300" : "border-zinc-700"}`}>
+                        <Download className="h-3 w-3" />{fmt === "report" ? t("Easy report") : fmt.toUpperCase()}
                       </button>
                     ))}
                   </span>
                 </div>
+                <div className="mb-4 grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl bg-[#0d0f14] p-3">
+                    <div className="text-lg font-bold text-zinc-100">{selected.summary?.total ?? 0}</div>
+                    <div className="text-zinc-500">{t("Photos checked")}</div>
+                  </div>
+                  <div className="rounded-xl bg-[#0d0f14] p-3">
+                    <div className="text-lg font-bold text-emerald-400">{selected.summary?.decisions?.selected ?? 0}</div>
+                    <div className="text-zinc-500">{t("Keepers")}</div>
+                  </div>
+                  <div className="rounded-xl bg-[#0d0f14] p-3">
+                    <div className="text-lg font-bold text-red-400">{(selected.summary?.total ?? 0) - (selected.summary?.decisions?.selected ?? 0)}</div>
+                    <div className="text-zinc-500">{t("Rejected")}</div>
+                  </div>
+                </div>
+                <h3 className="mb-1 font-semibold text-zinc-100">{t("Why photos were rejected")}</h3>
+                <div className="mb-4 rounded-xl bg-[#0d0f14] p-3 text-zinc-300">
+                  {Object.entries(selected.summary?.decisions ?? {}).filter(([k]) => k !== "selected").length === 0
+                    ? t("Nothing was rejected.")
+                    : Object.entries(selected.summary?.decisions ?? {}).filter(([k]) => k !== "selected")
+                        .map(([k, v]: any) => <div key={k} className="flex justify-between py-0.5"><span className="capitalize">{String(k).replace(/_/g, " ")}</span><span>{v}</span></div>)}
+                </div>
+                <h3 className="mb-1 font-semibold text-zinc-100">{t("Scenes found")}</h3>
+                <div className="mb-4 rounded-xl bg-[#0d0f14] p-3 text-zinc-300">
+                  {Object.entries(selected.summary?.categories ?? {})
+                    .map(([k, v]: any) => <div key={k} className="flex justify-between py-0.5"><span className="capitalize">{String(k).replace(/_/g, " ")}</span><span>{v}</span></div>)}
+                </div>
                 <h3 className="mb-1 font-semibold text-zinc-100">{t("AI used")}</h3>
-                <pre className="mb-4 overflow-x-auto rounded-xl bg-[#0d0f14] p-3 text-[11px] text-zinc-400">{JSON.stringify(selected.ai_usage, null, 2)}</pre>
-                <h3 className="mb-1 font-semibold text-zinc-100">{t("Summary")}</h3>
-                <pre className="mb-4 overflow-x-auto rounded-xl bg-[#0d0f14] p-3 text-[11px] text-zinc-400">{JSON.stringify({ summary: selected.summary, settings: selected.settings, platform: selected.platform, duration_sec: selected.duration_sec }, null, 2)}</pre>
+                <div className="mb-4 rounded-xl bg-[#0d0f14] p-3 text-zinc-300">
+                  {selected.ai_usage?.clip_scene_model?.loaded
+                    ? <div>{t("Scene AI: worked")} — {selected.ai_usage.clip_scene_model.photos_classified} {t("photos classified")}</div>
+                    : <div className="text-amber-400">{t("Scene AI unavailable — basic mode")}{selected.ai_usage?.clip_scene_model?.error ? ` (${selected.ai_usage.clip_scene_model.error})` : ""}</div>}
+                  <div>{t("Faces")}: {selected.ai_usage?.face_landmarker?.faces_detected ?? 0} {t("in")} {selected.ai_usage?.face_landmarker?.photos_with_faces ?? 0} {t("photos")}</div>
+                  <div className="text-zinc-500">{t("Full technical log: use the TXT, JSON or CSV export above.")}</div>
+                </div>
                 <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search photos...")}
                   className="mb-2 w-full rounded-lg border border-zinc-800 bg-[#0d0f14] px-3 py-2 outline-none" />
                 <table className="w-full text-left">

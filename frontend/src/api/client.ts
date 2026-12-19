@@ -78,7 +78,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export async function downloadCullLog(runId: string, format: "txt" | "json" | "csv"): Promise<void> {
+export async function downloadCullLog(runId: string, format: "report" | "txt" | "json" | "csv"): Promise<void> {
   const base = await getApiBase();
   const token = await getApiToken();
   const res = await fetch(`${base}/api/cull-logs/${encodeURIComponent(runId)}/export?format=${format}`, {
@@ -89,7 +89,7 @@ export async function downloadCullLog(runId: string, format: "txt" | "json" | "c
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `cull-log-${runId}.${format}`;
+  a.download = format === "report" ? `cull-report-${runId}.txt` : `cull-log-${runId}.${format}`;
   a.click();
   URL.revokeObjectURL(url);
 }

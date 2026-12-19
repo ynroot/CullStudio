@@ -23,4 +23,8 @@ def test_record_list_get_and_export_cull_run(tmp_path, monkeypatch):
     assert run["summary"]["decisions"] == {"selected": 1}
     assert "IMG_1.jpg" in cull_log.render_txt(run)
     assert "IMG_1.jpg" in cull_log.render_csv(run)
+    report = cull_log.render_report(run)
+    assert "Easy report" in report
+    assert "Keepers" in report and "IMG_1.jpg" in report
+    assert "Scene AI: unavailable" in report
     assert cull_log.get_cull_run("../../etc/passwd") is None

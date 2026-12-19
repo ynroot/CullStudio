@@ -161,6 +161,8 @@ def export_cull_log(run_id: str, format: str = "txt") -> PlainTextResponse:
     if format == "json":
         import json as _json
         body, media, ext = _json.dumps(run, indent=2, ensure_ascii=False), "application/json", "json"
+    elif format == "report":
+        body, media, ext = cull_log.render_report(run), "text/plain", "txt"
     elif format == "csv":
         body, media, ext = cull_log.render_csv(run), "text/csv", "csv"
     else:

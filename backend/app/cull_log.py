@@ -146,3 +146,136 @@ def render_csv(r: Dict[str, Any]) -> str:
     for p in r.get("photos", []):
         writer.writerow({k: p.get(k) for k in fields})
     return buf.getvalue()
+
+
+# --- Easy-to-read report -------------------------------------------------
+# Plain-language version of the same run, for humans. The technical
+# TXT/JSON/CSV exports above are unchanged and remain available.
+
+_DECISION_LABELS = {
+    "selected": "Keepers",
+    "duplicate": "Duplicates",
+    "blurry": "Blurry / out of focus",
+    "closed_eyes": "Closed eyes",
+    "bad_exposure": "Bad exposure",
+    "accidental": "Accidental shots",
+    "pending": "Not decided",
+}
+
+_CATEGORY_LABELS = {
+    "portrait": "Portrait",
+    "wedding_event": "Wedding",
+    "landscape": "Landscape",
+    "sports_action": "Sports / action",
+    "product": "Product",
+    "accidental": "Accidental",
+}
+
+
+def _plain_date(value: Any) -> str:
+    try:
+        return datetime.fromisoformat(str(value)).strftime("%d %b %Y, %H:%M UTC")
+    except Exception:
+        return str(value or "unknown date")
+
+
+def _plain_duration(value: Any) -> str:
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return "unknown"
+    if seconds < 60:
+        return f"{seconds:.0f} seconds"
+    return f"{int(seconds // 60)} min {int(seconds % 60)} sec"
+
+
+def _photo_line(p: Dict[str, Any]) -> str:
+    parts = [_CATEGORY_LABELS.get(str(p.get("category")), str(p.get("category") or "Unknown scene"))]
+    if p.get("score") is not None:
+        parts.append(f"score {float(p['score']):.0f}/100")
+    faces = int(p.get("face_count") or 0)
+    parts.append("1 face" if faces == 1 else f"{faces} faces")
+    line = f"  {p.get('file_name')} — {', '.join(parts)}"
+    if p.get("reason"):
+        line += f"\n      {p['reason']}"
+    return line
+
+
+def render_report(r: Dict[str, Any]) -> str:
+    """Human-readable report of one cull run (same data as the raw log)."""
+    photos = r.get("photos", [])
+    summary = r.get("summary", {}) or {}
+    decisions = summary.get("decisions", {}) or {}
+    categories = summary.get("categories", {}) or {}
+    total = int(summary.get("total") or len(photos))
+    keepers = int(decisions.get("selected") or 0)
+    rejected = total - keepers
+    clip = (r.get("ai_usage", {}) or {}).get("clip_scene_model", {}) or {}
+    face_info = (r.get("ai_usage", {}) or {}).get("face_landmarker", {}) or {}
+
+    def pct(n: int) -> str:
+        return f"{(100.0 * n / total):.0f}%" if total else "0%"
+
+    lines = [
+        "CullStudio — Easy report",
+        "=" * 40,
+        f"Album : {r.get('album_name')}",
+        f"Date  : {_plain_date(r.get('started_at'))}",
+        f"Took  : {_plain_duration(r.get('duration_sec'))}",
+        "",
+        "RESULT",
+        "-" * 40,
+        f"Photos checked : {total}",
+        f"Keepers        : {keepers} ({pct(keepers)})",
+        f"Rejected       : {rejected} ({pct(rejected)})",
+        f"Duplicate stacks: {summary.get('stacks', 0)}",
+        "",
+        "WHY PHOTOS WERE REJECTED",
+        "-" * 40,
+    ]
+    rejected_reasons = [(k, v) for k, v in decisions.items() if k != "selected"]
+    if rejected_reasons:
+        for key, count in sorted(rejected_reasons, key=lambda kv: -int(kv[1])):
+            lines.append(f"  {_DECISION_LABELS.get(str(key), str(key))}: {count}")
+    else:
+        lines.append("  Nothing was rejected.")
+    lines += ["", "SCENES FOUND", "-" * 40]
+    for key, count in sorted(categories.items(), key=lambda kv: -int(kv[1])):
+        lines.append(f"  {_CATEGORY_LABELS.get(str(key), str(key))}: {count}")
+    lines += ["", "AI USED", "-" * 40]
+    if clip.get("loaded"):
+        lines.append(f"  Scene AI: worked — classified {clip.get('photos_classified', 0)} photos")
+    else:
+        lines.append("  Scene AI: unavailable — basic mode was used")
+        if clip.get("error"):
+            lines.append(f"    Reason: {clip['error']}")
+        lines.append(f"    Photos using basic mode: {clip.get('photos_fallback', 0)}")
+    lines.append(
+        f"  Faces: {face_info.get('faces_detected', 0)} face(s) in "
+        f"{face_info.get('photos_with_faces', 0)} photo(s)"
+    )
+
+    keeper_photos = [p for p in photos if p.get("decision") == "selected"]
+    rejected_photos = [p for p in photos if p.get("decision") != "selected"]
+    lines += ["", f"KEEPERS ({len(keeper_photos)})", "-" * 40]
+    lines += [_photo_line(p) for p in keeper_photos] or ["  None."]
+    lines += ["", f"REJECTED ({len(rejected_photos)})", "-" * 40]
+    for key, _count in sorted(rejected_reasons, key=lambda kv: -int(kv[1])):
+        group = [p for p in rejected_photos if p.get("decision") == key]
+        if not group:
+            continue
+        lines.append(f"  {_DECISION_LABELS.get(str(key), str(key))} ({len(group)}):")
+        lines += [_photo_line(p) for p in group]
+
+    settings = r.get("settings", {}) or {}
+    if settings:
+        lines += ["", "SETTINGS USED", "-" * 40]
+        for key in sorted(settings):
+            lines.append(f"  {str(key).replace('_', ' ')}: {settings[key]}")
+    lines += [
+        "",
+        "This is the easy-to-read report. The full technical log is",
+        "still available as TXT, JSON and CSV export.",
+        "",
+    ]
+    return "\n".join(lines)
