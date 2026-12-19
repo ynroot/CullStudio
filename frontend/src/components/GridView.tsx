@@ -159,7 +159,7 @@ const PhotoCard = React.memo<PhotoCardProps>(
                     onToggleCompareSelection(photo.id);
                   }}
                   disabled={!isCompareSelected && isCompareSelectionFull}
-                  className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[10px] font-semibold backdrop-blur-md transition disabled:cursor-not-allowed ${isCompareSelected ? "" : "opacity-0 group-hover:opacity-100"} ${
+                  className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[10px] font-semibold backdrop-blur-md transition disabled:cursor-not-allowed ${isCompareSelected ? "" : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"} ${
                     isCompareSelected
                       ? "border-sky-300 bg-sky-400 text-zinc-950"
                       : "border-zinc-600 bg-black/70 text-zinc-100 hover:border-sky-400 hover:text-sky-200"
@@ -218,7 +218,7 @@ const PhotoCard = React.memo<PhotoCardProps>(
               )}
 
               {/* Hover quick actions */}
-              <div className="absolute bottom-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+              <div className="absolute bottom-2 right-2 flex items-center gap-1 pointer-events-none opacity-0 transition group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
                 <button
                   onClick={(e) => {
                     e.stopPropagation();

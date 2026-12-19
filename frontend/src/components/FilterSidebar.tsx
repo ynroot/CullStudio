@@ -195,13 +195,13 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       <div className="p-3 space-y-4">
         {/* Search */}
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-2.5" />
+          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={filters.searchQuery}
             onChange={(e) => onChange({ ...filters, searchQuery: e.target.value })}
             placeholder={t("Procurar ficheiro...")}
-            className="h-7 w-full rounded-lg border border-transparent bg-white/[0.06] pl-8 pr-3 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:bg-white/[0.08] focus:outline-none"
+            className="h-7 w-full rounded-lg border border-transparent bg-white/[0.06] pl-8 pr-3 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:bg-white/[0.08]"
           />
         </div>
 
@@ -213,7 +213,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
           <select
             value={filters.sortBy}
             onChange={(e) => onChange({ ...filters, sortBy: e.target.value as SortField })}
-            className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200 focus:outline-none"
+            className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200"
           >
             <option value="capture">{t("Hora de Captura")}</option>
             <option value="score">{t("Score IA (Maior primeiro)")}</option>
@@ -258,7 +258,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
                     {item.icon}
                     <span>{t(item.label)}</span>
                   </span>
-                  <span className="text-[12px] tabular-nums text-zinc-500">{cnt}</span>
+                  <span className="text-[12px] tabular-nums text-zinc-400">{cnt}</span>
                 </button>
               );
             })}
@@ -373,7 +373,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
                   }`}
                 >
                   <span>{t("Todas as Categorias")}</span>
-                  <span className="tabular-nums text-zinc-500">{photos.length}</span>
+                  <span className="tabular-nums text-zinc-400">{photos.length}</span>
                 </button>
                 {counts.categories.map((cat) => (
                   <button
@@ -388,7 +388,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
                     }`}
                   >
                     <span className="truncate">{t(cat)}</span>
-                    <span className="tabular-nums text-zinc-500">{counts.categoryCounts.get(cat) ?? 0}</span>
+                    <span className="tabular-nums text-zinc-400">{counts.categoryCounts.get(cat) ?? 0}</span>
                   </button>
                 ))}
               </div>
@@ -467,7 +467,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
               <select
                 value={filters.lensFilter}
                 onChange={(e) => onChange({ ...filters, lensFilter: e.target.value })}
-                className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200 focus:outline-none"
+                className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200"
               >
                 <option value="all">{t("Todas as Objetivas")}</option>
                 {counts.lenses.map((l) => (
