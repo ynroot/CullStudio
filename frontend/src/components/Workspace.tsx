@@ -35,7 +35,7 @@ interface WorkspaceProps {
 const DEFAULT_FILTERS: FilterState = {
   statusFilter: "all",
   flagFilter: "all",
-  minRating: 0,
+  ratingFilter: 0,
   colorFilter: "all",
   categoryFilter: "all",
   lensFilter: "all",
@@ -204,7 +204,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
       }
 
       if (filters.flagFilter !== "all" && p.user_flag !== filters.flagFilter) return false;
-      if (filters.minRating > 0 && p.rating < filters.minRating) return false;
+      if (filters.ratingFilter > 0 && p.rating !== filters.ratingFilter) return false;
       if (filters.colorFilter !== "all" && p.color_label !== filters.colorFilter) return false;
       if (
         filters.categoryFilter !== "all" &&
@@ -237,7 +237,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
   const hasActiveFilters =
     filters.statusFilter !== "all" ||
     filters.flagFilter !== "all" ||
-    filters.minRating > 0 ||
+    filters.ratingFilter > 0 ||
     filters.colorFilter !== "all" ||
     filters.categoryFilter !== "all" ||
     filters.lensFilter !== "all" ||

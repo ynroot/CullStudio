@@ -335,7 +335,11 @@ def analyze_faces(
         return _fallback_opencv_faces(bgr_img, faces_dir, photo_id)
 
     if not result.face_landmarks:
-        return _fallback_opencv_faces(bgr_img, faces_dir, photo_id)
+        # MediaPipe ran and found no face: trust it. The Haar fallback
+        # fires on trees/textures and stored fake faces in landscapes,
+        # which then showed under "Faces only" and forced Portrait.
+        # Haar is only for when MediaPipe is unavailable or errors.
+        return []
 
     faces: List[Dict[str, Any]] = []
     for idx, lm in enumerate(result.face_landmarks):

@@ -42,6 +42,8 @@ SCENE_PROMPTS: List[Tuple[str, List[str]]] = [
             "a formal celebration or ceremony with people gathered together",
             "a groom in a suit beside a bride in a wedding dress and veil",
             "an emotional close-up moment between a bride and groom",
+            "a couple in traditional wedding attire during a wedding ceremony",
+            "a bride and groom signing documents at a wedding ceremony",
         ],
     ),
     (

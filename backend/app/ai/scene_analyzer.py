@@ -152,6 +152,11 @@ def apply_scene_sanity_rules(category: str, *, face_count: int, has_person: bool
         return category
     if people_present and category in {"landscape", "product"}:
         return "portrait"
+    # Symmetric guard: face/person detection misses small, turned or
+    # traditional-attire wedding subjects; when CLIP is confident this
+    # is a people scene, trust CLIP over the missed detection.
+    if not people_present and category in {"portrait", "wedding_event", "sports_action"} and confidence >= 0.55:
+        return category
     if not people_present and category in {"portrait", "wedding_event", "sports_action"}:
         return "landscape"
     return category
