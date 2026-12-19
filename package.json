@@ -5,7 +5,7 @@
   "main": "dist-electron/main.js",
   "private": true,
   "scripts": {
-    "dev:backend": "cd backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8765 --reload",
+    "dev:backend": "cd backend && CULLSTUDIO_DEV_NO_AUTH=1 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8765 --reload",
     "dev:frontend": "cd frontend && npm run dev",
     "build:backend": "node scripts/build-backend.mjs",
     "build:electron": "tsc -p electron/tsconfig.json",

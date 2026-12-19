@@ -101,20 +101,32 @@ def ensure_face_landmarker_model() -> Optional[Path]:
         if _face_landmarker_path and _face_landmarker_path.exists():
             return _face_landmarker_path
         target = config.FACE_LANDMARKER_PATH
+        existing_untrusted = False
         if target.exists() and target.stat().st_size > 100_000:
             if _face_model_hash_ok(target):
                 _face_landmarker_path = target
                 return target
+            # Never load it, but do not destroy it until a verified
+            # replacement can actually be downloaded (offline/cooldown).
+            existing_untrusted = True
             logger.warning(
                 "Existing FaceLandmarker model failed SHA256 verification; "
-                "refusing to load it and downloading a fresh copy."
+                "refusing to load it."
             )
-            target.unlink(missing_ok=True)
         if _face_failed_at is not None and time.monotonic() - _face_failed_at < _RETRY_COOLDOWN_SECONDS:
             return None
         if os.environ.get("CULLSTUDIO_OFFLINE") == "1":
             _clip_error = "offline mode (CULLSTUDIO_OFFLINE=1)"
             return None
+        if existing_untrusted:
+            try:
+                target.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.warning(
+                    "Could not remove untrusted FaceLandmarker model (%s); "
+                    "using OpenCV fallback.", exc,
+                )
+                return None
         tmp = target.with_suffix(".tmp")
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
