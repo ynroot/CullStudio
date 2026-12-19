@@ -183,7 +183,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   const hasActiveFilters =
     filters.statusFilter !== "all" ||
     filters.flagFilter !== "all" ||
-    filters.minRating > 0 ||
+    filters.ratingFilter > 0 ||
     filters.colorFilter !== "all" ||
     filters.categoryFilter !== "all" ||
     filters.lensFilter !== "all" ||
@@ -297,15 +297,15 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         {/* Star Rating */}
         <div>
           <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
-            {t("Estrelas Mínimas")}
+            {t("Classificação por estrelas")}
           </span>
           <div className="flex items-center gap-1">
             {[0, 1, 2, 3, 4, 5].map((r) => (
               <button
                 key={r}
-                onClick={() => onChange({ ...filters, minRating: r })}
+                onClick={() => onChange({ ...filters, ratingFilter: r })}
                 className={`flex-1 flex items-center justify-center gap-0.5 rounded-lg py-1.5 text-xs border transition ${
-                  filters.minRating === r
+                  filters.ratingFilter === r
                     ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
                     : "border-zinc-800 bg-[#0b0d12] text-zinc-400 hover:text-zinc-200"
                 }`}

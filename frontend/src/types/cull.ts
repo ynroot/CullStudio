@@ -145,7 +145,7 @@ export interface AlbumSummary {
 export interface FilterState {
   statusFilter: "all" | AIStatus | "rejected_any";
   flagFilter: "all" | UserFlag;
-  minRating: number;
+  ratingFilter: number;
   colorFilter: "all" | ColorLabel;
   categoryFilter: string;
   lensFilter: string;
