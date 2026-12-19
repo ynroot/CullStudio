@@ -23,7 +23,17 @@ const DEV_URL = "http://127.0.0.1:5173";
 function isTrustedUrl(rawUrl: string): boolean {
   try {
     const url = new URL(rawUrl);
-    if (url.protocol === "file:") return true;
+    if (url.protocol === "file:") {
+      // Only our own packaged UI file is trusted with the preload
+      // bridge, never an arbitrary local HTML file.
+      const prodHtml = path.resolve(__dirname, "..", "frontend", "dist", "index.html");
+      let filePath = decodeURIComponent(url.pathname);
+      // Windows file URLs look like /C:/... — drop the leading slash.
+      if (process.platform === "win32" && /^\/[a-zA-Z]:/.test(filePath)) {
+        filePath = filePath.slice(1);
+      }
+      return path.resolve(filePath) === prodHtml;
+    }
     // The Vite dev server is only trusted in unpackaged builds.
     return !app.isPackaged && url.origin === DEV_URL;
   } catch {
