@@ -28,12 +28,14 @@ import { useI18n } from "../i18n";
 interface WorkspaceProps {
   albumId: number;
   onBack: () => void;
+  preferencesOpen: boolean;
+  onOpenPreferences: () => void;
 }
 
 const DEFAULT_FILTERS: FilterState = {
   statusFilter: "all",
   flagFilter: "all",
-  minRating: 0,
+  ratingFilter: 0,
   colorFilter: "all",
   categoryFilter: "all",
   lensFilter: "all",
@@ -42,7 +44,7 @@ const DEFAULT_FILTERS: FilterState = {
   sortBy: "capture",
 };
 
-export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
+export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferencesOpen, onOpenPreferences }) => {
   const { t } = useI18n();
   const [apiBase, setApiBase] = useState("");
   const [album, setAlbum] = useState<AlbumSummary | null>(null);
@@ -79,6 +81,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   const dirtyPatches = useRef(
     new Map<number, { rating?: number; color_label?: ColorLabel; user_flag?: UserFlag }>()
   );
+
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
 
   const applyPhotos = useCallback((phs: Photo[]) => {
     const merged = dirtyPatches.current.size
@@ -128,7 +133,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
 
   useEffect(() => {
     getApiBase().then(setApiBase);
-    loadData();
+    // If the album no longer exists (404), go back home instead of
+    // staying on the loading screen forever.
+    loadData().catch(() => onBackRef.current());
   }, [loadData]);
 
   // Poll only the album summary while scanning/analyzing as backup to
@@ -197,7 +204,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
       }
 
       if (filters.flagFilter !== "all" && p.user_flag !== filters.flagFilter) return false;
-      if (filters.minRating > 0 && p.rating < filters.minRating) return false;
+      if (filters.ratingFilter > 0 && p.rating !== filters.ratingFilter) return false;
       if (filters.colorFilter !== "all" && p.color_label !== filters.colorFilter) return false;
       if (
         filters.categoryFilter !== "all" &&
@@ -230,7 +237,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   const hasActiveFilters =
     filters.statusFilter !== "all" ||
     filters.flagFilter !== "all" ||
-    filters.minRating > 0 ||
+    filters.ratingFilter > 0 ||
     filters.colorFilter !== "all" ||
     filters.categoryFilter !== "all" ||
     filters.lensFilter !== "all" ||
@@ -246,14 +253,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
     const byId = new Map(photos.map((p) => [p.id, p]));
     return compareIds.map((id) => byId.get(id)).filter((p): p is Photo => Boolean(p));
   }, [photos, compareIds]);
-
-  const selectedKeeperCount = useMemo(
-    () =>
-      photos.filter(
-        (p) => p.user_flag === "pick" || (p.ai_status === "selected" && p.user_flag !== "reject")
-      ).length,
-    [photos]
-  );
 
   const updatePhotoPatch = useCallback(
     async (
@@ -350,7 +349,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
   }, []);
 
   useKeyboardShortcuts({
-    enabled: !showSettings && !showExport,
+    enabled: !showSettings && !showExport && !preferencesOpen,
     onNavigate: navigate,
     onSetRating: (r) => {
       if (activePhoto) updatePhotoPatch(activePhoto.id, { rating: r });
@@ -484,6 +483,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
         onChangeThumbSize={setThumbSize}
         onBack={onBack}
         onOpenSettings={() => setShowSettings(true)}
+        onOpenPreferences={onOpenPreferences}
         onOpenExport={() => setShowExport(true)}
         onReanalyze={handleReanalyze}
         isReanalyzing={isReanalyzing}
@@ -641,7 +641,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack }) => {
       {showExport && (
         <ExportModal
           album={album}
-          selectedCount={selectedKeeperCount}
+          photos={photos}
+          filteredPhotos={filteredPhotos}
+          hasActiveFilters={hasActiveFilters}
           onClose={() => setShowExport(false)}
           onExportComplete={loadData}
         />

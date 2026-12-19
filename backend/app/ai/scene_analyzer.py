@@ -130,4 +130,33 @@ def analyze_scene_and_embedding(
         category = "portrait" if face_count > 0 or has_person else "landscape"
         category_confidence = 0.0
 
+    category = apply_scene_sanity_rules(category, face_count=face_count, has_person=has_person, confidence=category_confidence)
+
     return category, category_confidence, emb, dhash_hex, clip_accidental
+
+
+def apply_scene_sanity_rules(category: str, *, face_count: int, has_person: bool, confidence: float = 0.0) -> str:
+    """Reconcile the CLIP scene label with face/person detection.
+
+    CLIP zero-shot labels are accepted blindly otherwise, which produced
+    wedding portraits filed under "landscape" and empty scenery filed
+    under "portrait" in real albums. Face/person detection is the more
+    reliable signal for the people-vs-scenery split:
+    - a detected face/person cannot be a pure landscape/product scene;
+    - no person at all cannot be a portrait/wedding/sports scene.
+    """
+    people_present = face_count > 0 or has_person
+    # The backup HOG person detector fires on trees/textures; when CLIP is
+    # confident this is scenery and no face was found, trust CLIP over HOG.
+    if face_count == 0 and category in {"landscape", "product"} and confidence >= 0.55:
+        return category
+    if people_present and category in {"landscape", "product"}:
+        return "portrait"
+    # Symmetric guard: face/person detection misses small, turned or
+    # traditional-attire wedding subjects; when CLIP is confident this
+    # is a people scene, trust CLIP over the missed detection.
+    if not people_present and category in {"portrait", "wedding_event", "sports_action"} and confidence >= 0.55:
+        return category
+    if not people_present and category in {"portrait", "wedding_event", "sports_action"}:
+        return "landscape"
+    return category

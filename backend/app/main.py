@@ -8,11 +8,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import config, database, pipeline
+from . import config, cull_log, database, pipeline
 from .ai.model_manager import (
     ensure_face_landmarker_model,
     get_ai_runtime_status,
@@ -138,6 +138,40 @@ def health() -> Dict[str, Any]:
         "ok": True,
         "ai": get_ai_runtime_status(),
     }
+
+
+@app.get("/api/cull-logs")
+def list_cull_logs() -> List[Dict[str, Any]]:
+    return cull_log.list_cull_runs()
+
+
+@app.get("/api/cull-logs/{run_id}")
+def get_cull_log(run_id: str) -> Dict[str, Any]:
+    run = cull_log.get_cull_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Cull log not found")
+    return run
+
+
+@app.get("/api/cull-logs/{run_id}/export")
+def export_cull_log(run_id: str, format: str = "txt") -> PlainTextResponse:
+    run = cull_log.get_cull_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Cull log not found")
+    if format == "json":
+        import json as _json
+        body, media, ext = _json.dumps(run, indent=2, ensure_ascii=False), "application/json", "json"
+    elif format == "report":
+        body, media, ext = cull_log.render_report(run), "text/plain", "txt"
+    elif format == "csv":
+        body, media, ext = cull_log.render_csv(run), "text/csv", "csv"
+    else:
+        body, media, ext = cull_log.render_txt(run), "text/plain", "txt"
+    return PlainTextResponse(
+        body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="cull-log-{run_id}.{ext}"'},
+    )
 
 
 @app.get("/api/presets")

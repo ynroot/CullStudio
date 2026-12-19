@@ -26,6 +26,8 @@ class CullingSettings(BaseModel):
     duplicate_time_window_sec: float = Field(12.0, ge=0.0, le=120.0)
     closed_eyes_tolerance: float = Field(0.48, ge=0.1, le=0.95)
     sharpness_min_threshold: float = Field(40.0, ge=0.0, le=95.0)
+    eye_sharpness_threshold: float = Field(40.0, ge=0.0, le=95.0)
+    require_detected_eyes: bool = False
     max_keepers_per_stack: int = Field(1, ge=1, le=10)
     keep_singletons_even_if_soft: bool = False
     exposure_reject_threshold: float = Field(25.0, ge=0.0, le=80.0)
