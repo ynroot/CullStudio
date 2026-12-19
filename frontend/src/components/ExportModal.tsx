@@ -1,27 +1,67 @@
 import React, { useState } from "react";
 import { CheckCircle2, Copy, Download, ExternalLink, FileCode2, FolderInput, FolderOpen, X } from "lucide-react";
 import { api } from "../api/client";
-import { AlbumSummary } from "../types/cull";
+import { AlbumSummary, isRejectedPhoto, Photo } from "../types/cull";
 import { useI18n } from "../i18n";
 import { loadAppPreferences } from "./PreferencesModal";
 
+type ExportScope =
+  | "current"
+  | "keepers"
+  | "picks"
+  | "rejected"
+  | "manual_rejected"
+  | "duplicates"
+  | "rated"
+  | "all";
+
 interface ExportModalProps {
   album: AlbumSummary;
-  selectedCount: number;
+  photos: Photo[];
+  filteredPhotos: Photo[];
+  hasActiveFilters: boolean;
   onClose: () => void;
   onExportComplete: () => Promise<void>;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
   album,
-  selectedCount,
+  photos,
+  filteredPhotos,
+  hasActiveFilters,
   onClose,
   onExportComplete,
 }) => {
   const { t } = useI18n();
   const preferences = loadAppPreferences();
   const [mode, setMode] = useState<"xmp_sidecar" | "copy_selected" | "move_selected">("xmp_sidecar");
-  const [filterScope, setFilterScope] = useState<"selected_or_picked" | "rating_gte_1">("selected_or_picked");
+  // If the user filtered on the left (status, Pick, stars, scene...),
+  // export exactly that selection by default.
+  const [filterScope, setFilterScope] = useState<ExportScope>(
+    hasActiveFilters ? "current" : "keepers"
+  );
+  const scopeIds: Record<ExportScope, number[]> = {
+    current: filteredPhotos.map((p) => p.id),
+    keepers: photos
+      .filter((p) => p.user_flag === "pick" || (p.ai_status === "selected" && p.user_flag !== "reject"))
+      .map((p) => p.id),
+    picks: photos.filter((p) => p.user_flag === "pick").map((p) => p.id),
+    rejected: photos.filter((p) => isRejectedPhoto(p)).map((p) => p.id),
+    manual_rejected: photos.filter((p) => p.user_flag === "reject").map((p) => p.id),
+    duplicates: photos.filter((p) => p.ai_status === "duplicate").map((p) => p.id),
+    rated: photos.filter((p) => p.rating >= 1).map((p) => p.id),
+    all: photos.map((p) => p.id),
+  };
+  const scopeOptions: { id: ExportScope; label: string }[] = [
+    { id: "current", label: "Seleção atual (filtros da esquerda) ({count} fotos)" },
+    { id: "keepers", label: "Selecionadas IA + Picks Manuais ({count} fotos)" },
+    { id: "picks", label: "Apenas Picks manuais ({count} fotos)" },
+    { id: "rejected", label: "Todas as rejeitadas ({count} fotos)" },
+    { id: "manual_rejected", label: "Apenas rejeitadas manualmente ({count} fotos)" },
+    { id: "duplicates", label: "Apenas duplicados ({count} fotos)" },
+    { id: "rated", label: "Apenas fotos com ≥ 1 Estrela ({count} fotos)" },
+    { id: "all", label: "Todas as fotos do álbum ({count} fotos)" },
+  ];
   const [destFolder, setDestFolder] = useState("");
   const [preserveFolderStructure, setPreserveFolderStructure] = useState(preferences.preserveFolderStructure);
   const [includePairedRaw, setIncludePairedRaw] = useState(preferences.includePairedRaw);
@@ -52,7 +92,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         destination_folder: mode === "xmp_sidecar" ? undefined : destFolder.trim(),
         preserve_folder_structure: mode !== "xmp_sidecar" && preserveFolderStructure,
         include_paired_raw: includePairedRaw,
-        filter_scope: filterScope,
+        filter_scope: "custom_ids",
+        photo_ids: scopeIds[filterScope],
         write_xmp_for_all: writeXmpForAll,
       });
       setResult(res);
@@ -111,13 +152,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 {
                   id: "copy_selected" as const,
                   title: "Copiar Selecionadas",
-                  desc: "Copia keepers + XMP para nova pasta",
+                  desc: "Copia as fotos escolhidas + XMP para nova pasta",
                   icon: Copy,
                 },
                 {
                   id: "move_selected" as const,
                   title: "Mover Selecionadas",
-                  desc: "Move keepers + XMP para pasta final",
+                  desc: "Move as fotos escolhidas + XMP para pasta final",
                   icon: FolderInput,
                 },
               ].map((opt) => {
@@ -195,16 +236,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </label>
             <select
               value={filterScope}
-              onChange={(e) =>
-                setFilterScope(e.target.value as "selected_or_picked" | "rating_gte_1")
-              }
+              onChange={(e) => setFilterScope(e.target.value as ExportScope)}
               className="w-full rounded-xl border border-zinc-700 bg-[#0d0f14] px-3 py-2 text-xs text-zinc-100"
             >
-              <option value="selected_or_picked">
-                {t("Selecionadas IA + Picks Manuais ({count} fotos)", { count: selectedCount })}
-              </option>
-              <option value="rating_gte_1">{t("Apenas fotos com ≥ 1 Estrela")}</option>
+              {scopeOptions.map((opt) => (
+                <option key={opt.id} value={opt.id} disabled={scopeIds[opt.id].length === 0}>
+                  {t(opt.label, { count: scopeIds[opt.id].length })}
+                </option>
+              ))}
             </select>
+            {scopeIds[filterScope].length === 0 && (
+              <p className="mt-1.5 text-[11px] text-amber-400">
+                {t("Nenhuma foto nesta seleção.")}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2 text-xs text-zinc-300">
@@ -301,7 +346,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </button>
           <button
             onClick={handleExport}
-            disabled={running}
+            disabled={running || scopeIds[filterScope].length === 0}
             className="rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 px-5 py-2 text-xs font-semibold text-zinc-950 transition"
           >
             {running ? t("A exportar...") : t("Executar Exportação")}

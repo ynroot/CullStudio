@@ -254,14 +254,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     return compareIds.map((id) => byId.get(id)).filter((p): p is Photo => Boolean(p));
   }, [photos, compareIds]);
 
-  const selectedKeeperCount = useMemo(
-    () =>
-      photos.filter(
-        (p) => p.user_flag === "pick" || (p.ai_status === "selected" && p.user_flag !== "reject")
-      ).length,
-    [photos]
-  );
-
   const updatePhotoPatch = useCallback(
     async (
       photoId: number,
@@ -649,7 +641,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
       {showExport && (
         <ExportModal
           album={album}
-          selectedCount={selectedKeeperCount}
+          photos={photos}
+          filteredPhotos={filteredPhotos}
+          hasActiveFilters={hasActiveFilters}
           onClose={() => setShowExport(false)}
           onExportComplete={loadData}
         />
