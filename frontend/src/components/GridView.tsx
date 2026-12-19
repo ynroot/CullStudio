@@ -97,28 +97,26 @@ const PhotoCard = React.memo<PhotoCardProps>(
             // Skip rendering off-screen cards in very large albums; the
             // intrinsic size keeps scrollbar geometry approximately stable.
             contentVisibility: "auto",
-            containIntrinsicSize: `auto ${Math.round(thumbSize * 0.75 + 54)}px`,
+            containIntrinsicSize: `auto ${Math.round(thumbSize * 0.75 + 42)}px`,
           }}
-            className={`group relative rounded-xl overflow-hidden bg-[#141822] border-2 transition cursor-pointer select-none ${
+            className={`group relative overflow-hidden rounded-md bg-[#141822] transition cursor-pointer select-none ${
               isSelected
-                ? "border-emerald-400 ring-2 ring-emerald-400/30"
+                ? "ring-2 ring-inset ring-emerald-400"
                 : isCompareSelected
-                ? "border-sky-400 ring-2 ring-sky-400/30"
-                : photo.ai_status === "selected" || photo.user_flag === "pick"
-                ? "border-emerald-500/40 hover:border-emerald-400/80"
+                ? "ring-2 ring-inset ring-sky-400"
                 : photo.user_flag === "reject"
-                ? "border-rose-500/50 opacity-65"
-                : "border-zinc-800/90 hover:border-zinc-600"
+                ? "opacity-65 ring-1 ring-inset ring-white/10 hover:ring-white/25"
+                : "ring-1 ring-inset ring-white/10 hover:ring-white/25"
             }`}
           >
             {/* Image box */}
-            <div className="relative aspect-[4/3] bg-zinc-950 overflow-hidden">
+            <div className="relative aspect-[4/3] bg-black/40 overflow-hidden">
               {thumbSrc ? (
                 <img
                   src={thumbSrc}
                   alt={photo.file_name}
                   loading="lazy"
-                  className="w-full h-full object-cover transition duration-200 group-hover:scale-[1.02]"
+                  className="w-full h-full object-contain"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-xs text-zinc-600">
@@ -136,7 +134,7 @@ const PhotoCard = React.memo<PhotoCardProps>(
                 </span>
                 {suggestion && (
                   <span
-                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-md border ${suggestion.bg} ${suggestion.color} ${suggestion.border}`}
+                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-md border opacity-0 transition group-hover:opacity-100 ${suggestion.bg} ${suggestion.color} ${suggestion.border}`}
                     title={t("Sugestão IA: {status}", { status: t(suggestion.label) })}
                   >
                     {t("IA: {status}", { status: t(suggestion.label) })}
@@ -161,7 +159,7 @@ const PhotoCard = React.memo<PhotoCardProps>(
                     onToggleCompareSelection(photo.id);
                   }}
                   disabled={!isCompareSelected && isCompareSelectionFull}
-                  className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[10px] font-semibold backdrop-blur-md transition disabled:cursor-not-allowed disabled:opacity-35 ${
+                  className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[10px] font-semibold backdrop-blur-md transition disabled:cursor-not-allowed ${isCompareSelected ? "" : "opacity-0 group-hover:opacity-100"} ${
                     isCompareSelected
                       ? "border-sky-300 bg-sky-400 text-zinc-950"
                       : "border-zinc-600 bg-black/70 text-zinc-100 hover:border-sky-400 hover:text-sky-200"
@@ -202,7 +200,7 @@ const PhotoCard = React.memo<PhotoCardProps>(
                   </button>
                 )}
                 {photo.analyzed && (
-                  <span className="rounded-md bg-black/70 backdrop-blur-md px-1.5 py-0.5 text-[10px] font-mono font-semibold text-zinc-100 border border-zinc-700/70">
+                  <span className="rounded-md bg-black/70 backdrop-blur-md px-1.5 py-0.5 text-[11px] tabular-nums font-semibold text-zinc-100 border border-zinc-700/70 opacity-0 transition group-hover:opacity-100">
                     {Math.round(photo.overall_score)}
                   </span>
                 )}
@@ -265,7 +263,7 @@ const PhotoCard = React.memo<PhotoCardProps>(
             </div>
 
             {/* Footer info bar */}
-            <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[#141822]">
+            <div className="px-2 py-1.5 flex items-center justify-between gap-2 bg-[#141822]">
               <div className="min-w-0">
                 <div className="text-[11px] font-medium text-zinc-200 truncate">
                   {photo.file_name}
@@ -378,7 +376,7 @@ export const GridView: React.FC<GridViewProps> = ({
     <div
       ref={scrollContainerRef}
       onScroll={(event) => onScrollPositionChange(event.currentTarget.scrollTop)}
-      className="flex-1 overflow-y-auto p-4 bg-[#0b0d12]"
+      className="flex-1 overflow-y-auto p-3 bg-[#0b0d12]"
     >
       <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-[#11141c]/95 px-3 py-2 backdrop-blur">
         <span className="text-xs text-zinc-300">
@@ -416,7 +414,7 @@ export const GridView: React.FC<GridViewProps> = ({
         </div>
       </div>
       <div
-        className="grid gap-3.5"
+        className="grid gap-2.5"
         style={{
           gridTemplateColumns: `repeat(auto-fill, minmax(${thumbSize}px, 1fr))`,
         }}

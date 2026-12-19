@@ -191,8 +191,8 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
     filters.searchQuery.trim() !== "";
 
   return (
-    <aside className="w-64 shrink-0 border-r border-zinc-800/90 bg-[#11141c] flex flex-col overflow-y-auto">
-      <div className="p-3.5 space-y-5">
+    <aside className="w-60 shrink-0 border-r border-white/[0.06] bg-[#11141c] flex flex-col overflow-y-auto">
+      <div className="p-3 space-y-4">
         {/* Search */}
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-2.5" />
@@ -201,19 +201,19 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
             value={filters.searchQuery}
             onChange={(e) => onChange({ ...filters, searchQuery: e.target.value })}
             placeholder={t("Procurar ficheiro...")}
-            className="w-full rounded-xl border border-zinc-800 bg-[#0b0d12] pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+            className="h-7 w-full rounded-lg border border-transparent bg-white/[0.06] pl-8 pr-3 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:bg-white/[0.08] focus:outline-none"
           />
         </div>
 
         {/* Sort */}
         <div>
-          <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1.5">
+          <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1.5">
             {t("Ordenar por")}
           </label>
           <select
             value={filters.sortBy}
             onChange={(e) => onChange({ ...filters, sortBy: e.target.value as SortField })}
-            className="w-full rounded-lg border border-zinc-800 bg-[#0b0d12] px-2.5 py-1.5 text-xs text-zinc-200 focus:border-emerald-500 focus:outline-none"
+            className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200 focus:outline-none"
           >
             <option value="capture">{t("Hora de Captura")}</option>
             <option value="score">{t("Score IA (Maior primeiro)")}</option>
@@ -225,7 +225,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         {/* AI Culling Status */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
               {t("Classificação IA")}
             </span>
             {hasActiveFilters && (
@@ -237,7 +237,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
               </button>
             )}
           </div>
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {statusItems.map((item) => {
               const active = filters.statusFilter === item.id;
               const cnt =
@@ -248,17 +248,17 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
                 <button
                   key={item.id}
                   onClick={() => onChange({ ...filters, statusFilter: item.id })}
-                  className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition ${
+                  className={`flex h-7 w-full items-center justify-between rounded-md px-2 text-[13px] transition ${
                     active
-                      ? "bg-emerald-500/15 text-white border border-emerald-500/40"
-                      : "text-zinc-300 hover:bg-zinc-800/60 border border-transparent"
+                      ? "bg-emerald-500/15 text-emerald-100"
+                      : "text-zinc-300 hover:bg-white/[0.04]"
                   }`}
                 >
                   <span className="flex items-center gap-2">
                     {item.icon}
                     <span>{t(item.label)}</span>
                   </span>
-                  <span className="text-[11px] font-mono text-zinc-400">{cnt}</span>
+                  <span className="text-[12px] tabular-nums text-zinc-500">{cnt}</span>
                 </button>
               );
             })}
@@ -267,10 +267,10 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
         {/* User Flags */}
         <div>
-          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
             {t("Flags Manuais")}
           </span>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-0.5 rounded-[7px] bg-white/[0.06] p-0.5">
             {(
               [
                 { id: "all", label: "Todas" },
@@ -281,10 +281,10 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
               <button
                 key={f.id}
                 onClick={() => onChange({ ...filters, flagFilter: f.id })}
-                className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium border transition ${
+                className={`inline-flex h-6 items-center justify-center gap-1 rounded-[5px] text-[12px] font-medium transition ${
                   filters.flagFilter === f.id
-                    ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                    : "border-zinc-800 bg-[#0b0d12] text-zinc-400 hover:text-zinc-200"
+                    ? "bg-white/[0.14] text-white shadow-sm"
+                    : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
                 {f.id !== "all" && <Flag className="w-3 h-3" />}
@@ -296,18 +296,18 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
         {/* Star Rating */}
         <div>
-          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
             {t("Classificação por estrelas")}
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5 rounded-[7px] bg-white/[0.06] p-0.5">
             {[0, 1, 2, 3, 4, 5].map((r) => (
               <button
                 key={r}
                 onClick={() => onChange({ ...filters, ratingFilter: r })}
-                className={`flex-1 flex items-center justify-center gap-0.5 rounded-lg py-1.5 text-xs border transition ${
+                className={`flex h-6 flex-1 items-center justify-center gap-0.5 rounded-[5px] text-[12px] tabular-nums transition ${
                   filters.ratingFilter === r
-                    ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
-                    : "border-zinc-800 bg-[#0b0d12] text-zinc-400 hover:text-zinc-200"
+                    ? "bg-white/[0.14] text-amber-300 shadow-sm"
+                    : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
                 {r === 0 ? t("Todas") : `${r}`}
@@ -319,7 +319,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
         {/* Color Labels */}
         <div>
-          <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
             {t("Etiqueta de Cor")}
           </span>
           <div className="flex items-center gap-2">
@@ -359,21 +359,21 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
           {counts.categories.length > 0 && (
             <div>
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1.5">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1.5">
                 {t("Cenas detetadas")}
               </span>
-              <div className="grid grid-cols-2 gap-1">
+              <div className="space-y-0.5">
                 <button
                   type="button"
                   onClick={() => onChange({ ...filters, categoryFilter: "all" })}
-                  className={`flex items-center justify-between rounded-lg px-2 py-1.5 text-[11px] border ${
+                  className={`flex h-7 w-full items-center justify-between rounded-md px-2 text-[13px] transition ${
                     filters.categoryFilter === "all"
-                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-                      : "border-zinc-800 text-zinc-400 hover:bg-zinc-800/60"
+                      ? "bg-emerald-500/15 text-emerald-100"
+                      : "text-zinc-300 hover:bg-white/[0.04]"
                   }`}
                 >
                   <span>{t("Todas as Categorias")}</span>
-                  <span className="font-mono">{photos.length}</span>
+                  <span className="tabular-nums text-zinc-500">{photos.length}</span>
                 </button>
                 {counts.categories.map((cat) => (
                   <button
@@ -381,14 +381,14 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
                     type="button"
                     title={t("Mostrar fotos desta cena")}
                     onClick={() => onChange({ ...filters, categoryFilter: cat })}
-                    className={`flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-[11px] border ${
+                    className={`flex h-7 w-full items-center justify-between gap-1 rounded-md px-2 text-[13px] transition ${
                       filters.categoryFilter === cat
-                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-                        : "border-zinc-800 text-zinc-400 hover:bg-zinc-800/60"
+                        ? "bg-emerald-500/15 text-emerald-100"
+                        : "text-zinc-300 hover:bg-white/[0.04]"
                     }`}
                   >
                     <span className="truncate">{t(cat)}</span>
-                    <span className="font-mono">{counts.categoryCounts.get(cat) ?? 0}</span>
+                    <span className="tabular-nums text-zinc-500">{counts.categoryCounts.get(cat) ?? 0}</span>
                   </button>
                 ))}
               </div>
@@ -397,7 +397,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
           <div className="border-t border-zinc-800/80 pt-2">
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 {t("Rostos detetados")} ({detectedFaces.length})
               </span>
               {detectedFaces.length > 1 && (
@@ -411,7 +411,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                   </button>
-                  <span className="text-[10px] font-mono text-zinc-500">
+                  <span className="text-[11px] tabular-nums text-zinc-500">
                     {safeFaceCursor + 1}/{detectedFaces.length}
                   </span>
                   <button
@@ -453,7 +453,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
                 </span>
               </button>
             ) : (
-              <p className="rounded-lg border border-zinc-800 bg-[#0b0d12] p-2 text-[11px] text-zinc-500">
+              <p className="px-2 py-1 text-[12px] text-zinc-500">
                 {t("Sem rostos detetados nos resultados atuais.")}
               </p>
             )}
@@ -461,13 +461,13 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
           {counts.lenses.length > 0 && (
             <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">
                 {t("Objetiva (EXIF)")}
               </label>
               <select
                 value={filters.lensFilter}
                 onChange={(e) => onChange({ ...filters, lensFilter: e.target.value })}
-                className="w-full rounded-lg border border-zinc-800 bg-[#0b0d12] px-2.5 py-1.5 text-xs text-zinc-200"
+                className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200 focus:outline-none"
               >
                 <option value="all">{t("Todas as Objetivas")}</option>
                 {counts.lenses.map((l) => (
