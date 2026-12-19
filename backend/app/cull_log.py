@@ -144,7 +144,15 @@ def render_csv(r: Dict[str, Any]) -> str:
     writer = csv.DictWriter(buf, fieldnames=fields)
     writer.writeheader()
     for p in r.get("photos", []):
-        writer.writerow({k: p.get(k) for k in fields})
+        row = {}
+        for k in fields:
+            value = p.get(k)
+            # Spreadsheet formula injection: a file named "=cmd|..."
+            # must stay text when the CSV is opened in Excel/Sheets.
+            if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+                value = "'" + value
+            row[k] = value
+        writer.writerow(row)
     return buf.getvalue()
 
 

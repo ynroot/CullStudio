@@ -34,6 +34,7 @@ def _create_synthetic_shoot(shoot_dir: Path) -> None:
 def test_full_pipeline_api_e2e(tmp_path: Path, monkeypatch):
     data_dir = tmp_path / "data"
     monkeypatch.setenv("CULLSTUDIO_OFFLINE", "1")
+    monkeypatch.setenv("CULLSTUDIO_DEV_NO_AUTH", "1")
 
     from app import config, database, pipeline
 

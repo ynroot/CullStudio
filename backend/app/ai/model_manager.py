@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import shutil
@@ -81,6 +82,17 @@ SCENE_PROMPTS: List[Tuple[str, List[str]]] = [
 ]
 
 
+def _face_model_hash_ok(path: Path) -> bool:
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest() == config.FACE_LANDMARKER_SHA256
+    except OSError:
+        return False
+
+
 def ensure_face_landmarker_model() -> Optional[Path]:
     global _face_landmarker_path, _face_failed_at
     if _face_landmarker_path and _face_landmarker_path.exists():
@@ -90,8 +102,14 @@ def ensure_face_landmarker_model() -> Optional[Path]:
             return _face_landmarker_path
         target = config.FACE_LANDMARKER_PATH
         if target.exists() and target.stat().st_size > 100_000:
-            _face_landmarker_path = target
-            return target
+            if _face_model_hash_ok(target):
+                _face_landmarker_path = target
+                return target
+            logger.warning(
+                "Existing FaceLandmarker model failed SHA256 verification; "
+                "refusing to load it and downloading a fresh copy."
+            )
+            target.unlink(missing_ok=True)
         if _face_failed_at is not None and time.monotonic() - _face_failed_at < _RETRY_COOLDOWN_SECONDS:
             return None
         if os.environ.get("CULLSTUDIO_OFFLINE") == "1":
@@ -100,12 +118,14 @@ def ensure_face_landmarker_model() -> Optional[Path]:
         tmp = target.with_suffix(".tmp")
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            # NOTE: no checksum verification yet (hash not pinned);
-            # timeout + size check + atomic replace limit the damage.
             with urllib.request.urlopen(config.FACE_LANDMARKER_URL, timeout=30) as response, tmp.open("wb") as out:
                 shutil.copyfileobj(response, out)
             if tmp.stat().st_size <= 100_000:
                 raise ValueError("downloaded model file is unexpectedly small")
+            if not _face_model_hash_ok(tmp):
+                raise ValueError(
+                    "downloaded FaceLandmarker model failed SHA256 verification"
+                )
             tmp.replace(target)
             _face_landmarker_path = target
             logger.info("Downloaded MediaPipe FaceLandmarker model to %s", target)

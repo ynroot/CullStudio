@@ -25,13 +25,28 @@ def test_health_requires_token_when_configured(monkeypatch):
         ).status_code == 200
 
 
-def test_health_open_without_configured_token(monkeypatch):
-    # Manual dev backend: no token configured, no token required.
+def test_health_closed_without_configured_token(monkeypatch):
+    # Fail closed: no token configured and no explicit dev opt-in.
+    monkeypatch.delenv("CULLSTUDIO_DEV_NO_AUTH", raising=False)
+    with _client(monkeypatch, None) as client:
+        assert client.get("/api/health").status_code == 401
+
+
+def test_health_open_with_explicit_dev_no_auth(monkeypatch):
+    monkeypatch.setenv("CULLSTUDIO_DEV_NO_AUTH", "1")
     with _client(monkeypatch, None) as client:
         assert client.get("/api/health").status_code == 200
 
 
+def test_docs_and_openapi_disabled(monkeypatch):
+    monkeypatch.setenv("CULLSTUDIO_DEV_NO_AUTH", "1")
+    with _client(monkeypatch, None) as client:
+        assert client.get("/docs").status_code == 404
+        assert client.get("/openapi.json").status_code == 404
+
+
 def test_cors_does_not_allow_arbitrary_origins(monkeypatch):
+    monkeypatch.setenv("CULLSTUDIO_DEV_NO_AUTH", "1")
     with _client(monkeypatch, None) as client:
         res = client.get("/api/health", headers={"Origin": "https://evil.example"})
         assert res.headers.get("access-control-allow-origin") != "*"
