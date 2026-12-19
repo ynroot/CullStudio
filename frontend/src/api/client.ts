@@ -176,7 +176,7 @@ export const api = {
       destination_folder?: string;
       preserve_folder_structure: boolean;
       include_paired_raw: boolean;
-      filter_scope: "selected_or_picked" | "rating_gte_1" | "custom_ids";
+      filter_scope: "selected_or_picked" | "rating_gte_1" | "custom_ids" | "all";
       photo_ids?: number[];
       write_xmp_for_all: boolean;
     }
