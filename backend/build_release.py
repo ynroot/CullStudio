@@ -35,6 +35,7 @@ def main() -> None:
         "PIL",
         "rawpy",
         "torch",
+        "torchvision",
         "uvicorn",
     ):
         command.extend(["--collect-all", package])
