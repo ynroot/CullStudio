@@ -191,7 +191,7 @@ def get_clip_bundle() -> Optional[Tuple[Any, Any, Any, torch.Tensor, List[str], 
         except Exception as exc:
             _clip_failed_at = time.monotonic()
             _clip_error = f"{type(exc).__name__}: {exc}"
-            logger.warning("Could not load OpenCLIP (%s); using local visual embedding fallback.", exc)
+            logger.exception("Could not load OpenCLIP; using local visual embedding fallback.")
             return None
 
 
