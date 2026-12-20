@@ -9,11 +9,12 @@ import {
   Loader2,
   Maximize2,
   RotateCcw,
+  Settings,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import { AlbumSummary, ViewMode } from "../types/cull";
-import { LanguageSelect, useI18n } from "../i18n";
+import { useI18n } from "../i18n";
 
 interface TopToolbarProps {
   album: AlbumSummary;
@@ -25,6 +26,7 @@ interface TopToolbarProps {
   onChangeThumbSize: (n: number) => void;
   onBack: () => void;
   onOpenSettings: () => void;
+  onOpenPreferences: () => void;
   onOpenExport: () => void;
   onReanalyze: () => void;
   isReanalyzing: boolean;
@@ -43,6 +45,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onChangeThumbSize,
   onBack,
   onOpenSettings,
+  onOpenPreferences,
   onOpenExport,
   onReanalyze,
   isReanalyzing,
@@ -61,7 +64,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       : 0;
 
   return (
-    <header className="drag-region relative z-20 flex items-center justify-between gap-2 px-3 pt-3 pb-2.5 border-b border-zinc-800/90 bg-[#12151e]">
+    <header className="drag-region relative z-20 flex h-[52px] items-center justify-between gap-2 px-3 border-b border-white/[0.06] bg-[#11141c]">
       {/* Left: Back + Album title */}
       <div className="no-drag flex flex-1 min-w-0 items-center gap-2 pl-16">
         <button
@@ -73,10 +76,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         </button>
         <div className="h-4 w-px bg-zinc-800" />
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-zinc-100 truncate max-w-[240px]">
+          <div className="text-[13px] font-semibold text-zinc-100 truncate max-w-[200px]">
             {album.name}
           </div>
-          <div className="max-w-[240px] truncate whitespace-nowrap text-[11px] text-zinc-500">
+          <div className="max-w-[200px] truncate whitespace-nowrap text-[11px] tabular-nums text-zinc-500">
             {t("{selected} selecionadas · {total} fotos ·", {
               selected: album.selected_count,
               total: album.total_photos,
@@ -101,7 +104,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       </div>
 
       {/* Center: View Switcher */}
-      <div className="no-drag flex shrink-0 items-center gap-1 rounded-xl border border-zinc-800 bg-[#0b0d12] p-1">
+      <div className="no-drag flex h-7 shrink-0 items-center gap-0.5 rounded-[7px] bg-white/[0.06] p-0.5">
         {(
           [
             { id: "grid", label: "Grelha", icon: Grid2x2, keyHint: "G" },
@@ -116,15 +119,15 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               key={item.id}
               onClick={() => onChangeViewMode(item.id)}
               aria-label={t(item.label)}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2.5 text-[13px] font-medium transition ${
                 active
-                  ? "bg-zinc-800 text-white shadow"
+                  ? "bg-white/[0.14] text-white shadow-sm"
                   : "text-zinc-400 hover:text-zinc-200"
               }`}
               title={`${t(item.label)} (${item.keyHint})`}
             >
               <Icon className="w-3.5 h-3.5" />
-              <span className="max-[1600px]:hidden">{t(item.label)}</span>
+              <span className="max-[1250px]:hidden">{t(item.label)}</span>
             </button>
           );
         })}
@@ -132,13 +135,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
       {/* Right: Stack toggle, size, shortcuts, AI Settings, Export */}
       <div className="no-drag flex shrink-0 items-center gap-1.5">
-        <LanguageSelect />
         {viewMode === "grid" && (
           <>
             <button
               onClick={onToggleCollapseStacks}
               aria-label={t(collapseStacks ? "Stacks Agrupados" : "Tudo Expandido")}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap h-7 rounded-md border px-2.5 text-[13px] font-medium transition ${
                 collapseStacks
                   ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
                   : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
@@ -146,7 +148,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               title={t("Agrupar/Desagrupar Stacks de Duplicados")}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span className="max-[1600px]:hidden">
+              <span className="max-[1250px]:hidden">
                 {collapseStacks ? t("Stacks Agrupados") : t("Tudo Expandido")}
               </span>
             </button>
@@ -156,7 +158,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               max={340}
               value={thumbSize}
               onChange={(e) => onChangeThumbSize(Number(e.target.value))}
-              className="w-20 shrink-0 cursor-pointer accent-emerald-500 max-[1600px]:w-14"
+              className="w-20 shrink-0 cursor-pointer accent-emerald-500 max-[1250px]:w-14"
               title={t("Tamanho das miniaturas")}
             />
           </>
@@ -165,7 +167,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <div className="relative">
           <button
             onClick={() => setShowShortcuts((s) => !s)}
-            className="p-2 rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/[0.06] hover:text-white"
             title={t("Atalhos de Teclado")}
           >
             <Keyboard className="w-4 h-4" />
@@ -198,13 +200,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           onClick={onReanalyze}
           disabled={isWorking || album.total_photos === 0}
           aria-label={t(isReanalyzing ? "A reanalisar..." : "Reanalisar")}
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-700/80 bg-zinc-800/80 px-2 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap h-7 rounded-md border border-white/[0.06] bg-white/[0.04] px-2.5 text-[13px] font-medium text-zinc-100 transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
           title={t("Reanalisar todas as fotografias do álbum")}
         >
           <RotateCcw
             className={`w-3.5 h-3.5 text-sky-400 ${isReanalyzing ? "animate-spin" : ""}`}
           />
-          <span className="max-[1600px]:hidden">
+          <span className="max-[1250px]:hidden">
             {isReanalyzing ? t("A reanalisar...") : t("Reanalisar")}
           </span>
         </button>
@@ -213,10 +215,20 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           onClick={onOpenSettings}
           aria-label={t("Regras IA")}
           title={t("Regras IA")}
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-700/80 bg-zinc-800/80 px-2 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-zinc-700"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap h-7 rounded-md border border-white/[0.06] bg-white/[0.04] px-2.5 text-[13px] font-medium text-zinc-100 transition hover:bg-zinc-700"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="max-[1600px]:hidden">{t("Regras IA")}</span>
+          <span className="max-[1250px]:hidden">{t("Regras IA")}</span>
+        </button>
+
+        <button
+          onClick={onOpenPreferences}
+          aria-label={t("Preferências")}
+          title={t("Preferências")}
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap h-7 rounded-md border border-white/[0.06] bg-white/[0.04] px-2.5 text-[13px] font-medium text-zinc-100 transition hover:bg-zinc-700"
+        >
+          <Settings className="w-3.5 h-3.5 text-zinc-300" />
+          <span className="max-[1250px]:hidden">{t("Preferências")}</span>
         </button>
 
         <button
@@ -228,23 +240,23 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               ? "Remover fotografias correspondentes aos filtros atuais do álbum"
               : "Aplica um filtro antes de remover fotografias"
           )}
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap h-7 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 text-[13px] font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Trash2 className="w-3.5 h-3.5" />
-          <span className="max-[1600px]:hidden">
+          <span className="max-[1250px]:hidden">
             {t("Remover ({count})", { count: filteredPhotoCount })}
           </span>
-          <span className="hidden text-[10px] max-[1600px]:inline">{filteredPhotoCount}</span>
+          <span className="hidden text-[10px] max-[1250px]:inline">{filteredPhotoCount}</span>
         </button>
 
         <button
           onClick={onOpenExport}
           aria-label={t("Exportar / XMP")}
           title={t("Exportar / XMP")}
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-500 px-2 py-1.5 text-xs font-semibold text-zinc-950 shadow-md shadow-emerald-500/15 transition hover:bg-emerald-400"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap h-7 rounded-md bg-emerald-500 px-3 text-[13px] font-semibold text-zinc-950 transition hover:bg-emerald-400"
         >
           <Download className="w-3.5 h-3.5" />
-          <span className="max-[1600px]:hidden">{t("Exportar / XMP")}</span>
+          <span className="max-[1250px]:hidden">{t("Exportar / XMP")}</span>
         </button>
       </div>
     </header>

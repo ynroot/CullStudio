@@ -118,8 +118,21 @@ def _check_technical_failure(
     if any_closed_eyes and category in ("portrait", "wedding_event"):
         return "closed_eyes", "Olhos fechados ou a piscar detetados"
 
+    face_count = int(photo.get("face_count") or 0)
+    if (
+        settings.require_detected_eyes
+        and category in ("portrait", "wedding_event")
+        and face_count == 0
+    ):
+        return "blurry", "Nenhum olho de pessoa foi detetado"
+
     person_focus = _person_focus_score(photo, eye_sharpness)
     if person_focus is not None:
+        if face_count > 0 and eye_sharpness < settings.eye_sharpness_threshold:
+            return "blurry", (
+                f"Olhos fora de foco ({eye_sharpness:.0f} "
+                f"< {settings.eye_sharpness_threshold:.0f})"
+            )
         relevant_sharp = person_focus
         if relevant_sharp < sharp_threshold:
             return "blurry", f"Pessoa/rosto fora de foco ({relevant_sharp:.0f} < {sharp_threshold:.0f})"
@@ -145,7 +158,7 @@ def run_culling_decisions(
     photos: List[Dict[str, Any]],
     settings: CullingSettings,
 ) -> List[Dict[str, Any]]:
-    """Clusters duplicates and assigns Aftershoot-style culling statuses and reasons."""
+    """Clusters duplicates and assigns culling statuses and reasons."""
     if not photos:
         return []
 

@@ -226,3 +226,29 @@ def test_get_album_photos_without_corrections_still_lists(tmp_path, monkeypatch)
     assert len(photos) == 1
     assert photos[0].width == 6000
     assert photos[0].learned_category is None
+
+
+def test_large_album_request_caps_accept_20001_items():
+    # Export already allowed 200k; remove/import/batch must match so a
+    # filtered selection on a >20k album does not fail validation.
+    from pydantic import ValidationError
+
+    from app.models_schema import (
+        BatchUpdatePhotosRequest,
+        CreateAlbumRequest,
+        InspectFolderRequest,
+        RemoveAlbumPhotosRequest,
+    )
+
+    ids = list(range(20001))
+    assert len(RemoveAlbumPhotosRequest(photo_ids=ids).photo_ids) == 20001
+    assert len(BatchUpdatePhotosRequest(photo_ids=ids).photo_ids) == 20001
+    files = [f"/photos/{i}.jpg" for i in range(20001)]
+    assert len(
+        CreateAlbumRequest(folder_path="/photos", selected_files=files).selected_files
+    ) == 20001
+    assert len(
+        InspectFolderRequest(folder_path="/photos", selected_files=files).selected_files
+    ) == 20001
+    with pytest.raises(ValidationError):
+        RemoveAlbumPhotosRequest(photo_ids=list(range(200001)))

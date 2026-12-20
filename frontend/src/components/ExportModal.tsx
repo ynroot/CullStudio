@@ -1,28 +1,115 @@
 import React, { useState } from "react";
 import { CheckCircle2, Copy, Download, ExternalLink, FileCode2, FolderInput, FolderOpen, X } from "lucide-react";
 import { api } from "../api/client";
-import { AlbumSummary } from "../types/cull";
+import { AlbumSummary, isRejectedPhoto, Photo } from "../types/cull";
 import { useI18n } from "../i18n";
+import { loadAppPreferences } from "./PreferencesModal";
+
+type ExportScope =
+  | "current"
+  | "keepers"
+  | "picks"
+  | "rejected"
+  | "manual_rejected"
+  | "duplicates"
+  | "rated"
+  | "all";
+
+// Structured backend warning ({code, path/detail/count}) rendered in
+// the UI language; plain strings from older backends render as-is.
+type ExportWarning =
+  | string
+  | { code: string; path?: string; detail?: string; count?: number };
+
+const MAX_VISIBLE_WARNINGS = 20;
 
 interface ExportModalProps {
   album: AlbumSummary;
-  selectedCount: number;
+  photos: Photo[];
+  filteredPhotos: Photo[];
+  hasActiveFilters: boolean;
   onClose: () => void;
   onExportComplete: () => Promise<void>;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
   album,
-  selectedCount,
+  photos,
+  filteredPhotos,
+  hasActiveFilters,
   onClose,
   onExportComplete,
 }) => {
   const { t } = useI18n();
+  const renderWarning = (warning: ExportWarning): string => {
+    if (typeof warning === "string") return warning;
+    switch (warning.code) {
+      case "xmp_missing_non_target":
+        return t(
+          "XMP não escrito para fotografia fora da seleção (ficheiro em falta): {path}",
+          { path: warning.path ?? "" }
+        );
+      case "xmp_invalid_non_target":
+        return t(
+          "XMP não escrito para fotografia fora da seleção (XMP inválido): {path}",
+          { path: warning.path ?? "" }
+        );
+      case "xmp_unreadable_non_target":
+        return t(
+          "XMP não escrito para fotografia fora da seleção (XMP ilegível): {path}",
+          { path: warning.path ?? "" }
+        );
+      case "xmp_conflict_non_target":
+        return t(
+          "XMP mantido da fotografia selecionada; ignorado conflito fora da seleção: {path}",
+          { path: warning.path ?? "" }
+        );
+      case "xmp_write_failed_non_target":
+        return t(
+          "XMP não escrito para fotografia fora da seleção (falha ao gravar): {path}",
+          { path: warning.path ?? "" }
+        );
+      case "remove_source_failed":
+        return t("Não foi possível remover a origem {path}: {detail}", {
+          path: warning.path ?? "",
+          detail: warning.detail ?? "",
+        });
+      default:
+        return warning.detail ?? warning.path ?? warning.code;
+    }
+  };
+  const preferences = loadAppPreferences();
   const [mode, setMode] = useState<"xmp_sidecar" | "copy_selected" | "move_selected">("xmp_sidecar");
-  const [filterScope, setFilterScope] = useState<"selected_or_picked" | "rating_gte_1">("selected_or_picked");
+  // If the user filtered on the left (status, Pick, stars, scene...),
+  // export exactly that selection by default.
+  const [filterScope, setFilterScope] = useState<ExportScope>(
+    hasActiveFilters ? "current" : "keepers"
+  );
+  const scopeIds: Record<ExportScope, number[]> = {
+    current: filteredPhotos.map((p) => p.id),
+    keepers: photos
+      .filter((p) => p.user_flag === "pick" || (p.ai_status === "selected" && p.user_flag !== "reject"))
+      .map((p) => p.id),
+    picks: photos.filter((p) => p.user_flag === "pick").map((p) => p.id),
+    rejected: photos.filter((p) => isRejectedPhoto(p)).map((p) => p.id),
+    manual_rejected: photos.filter((p) => p.user_flag === "reject").map((p) => p.id),
+    duplicates: photos.filter((p) => p.ai_status === "duplicate").map((p) => p.id),
+    rated: photos.filter((p) => p.rating >= 1).map((p) => p.id),
+    all: photos.map((p) => p.id),
+  };
+  const scopeOptions: { id: ExportScope; label: string }[] = [
+    { id: "current", label: "Seleção atual (filtros da esquerda) ({count} fotos)" },
+    { id: "keepers", label: "Selecionadas IA + Picks Manuais ({count} fotos)" },
+    { id: "picks", label: "Apenas Picks manuais ({count} fotos)" },
+    { id: "rejected", label: "Todas as rejeitadas ({count} fotos)" },
+    { id: "manual_rejected", label: "Apenas rejeitadas manualmente ({count} fotos)" },
+    { id: "duplicates", label: "Apenas duplicados ({count} fotos)" },
+    { id: "rated", label: "Apenas fotos com ≥ 1 Estrela ({count} fotos)" },
+    { id: "all", label: "Todas as fotos do álbum ({count} fotos)" },
+  ];
   const [destFolder, setDestFolder] = useState("");
-  const [preserveFolderStructure, setPreserveFolderStructure] = useState(false);
-  const [includePairedRaw, setIncludePairedRaw] = useState(true);
+  const [preserveFolderStructure, setPreserveFolderStructure] = useState(preferences.preserveFolderStructure);
+  const [includePairedRaw, setIncludePairedRaw] = useState(preferences.includePairedRaw);
   const [writeXmpForAll, setWriteXmpForAll] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +118,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     xmp_written: number;
     files_transferred: number;
     exported_paths: string[];
-    warnings: string[];
+    warnings: ExportWarning[];
   } | null>(null);
 
   const pickDest = async () => {
@@ -50,7 +137,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         destination_folder: mode === "xmp_sidecar" ? undefined : destFolder.trim(),
         preserve_folder_structure: mode !== "xmp_sidecar" && preserveFolderStructure,
         include_paired_raw: includePairedRaw,
-        filter_scope: filterScope,
+        // Keepers/rated/all are computed by the backend (no ID list to
+        // send, so huge albums work); the other scopes send exact IDs.
+        filter_scope:
+          filterScope === "keepers"
+            ? "selected_or_picked"
+            : filterScope === "rated"
+              ? "rating_gte_1"
+              : filterScope === "all"
+                ? "all"
+                : "custom_ids",
+        photo_ids:
+          filterScope === "keepers" || filterScope === "rated" || filterScope === "all"
+            ? undefined
+            : scopeIds[filterScope],
         write_xmp_for_all: writeXmpForAll,
       });
       setResult(res);
@@ -72,6 +172,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (!result || result.exported_paths.length === 0) return;
     await window.cullAPI?.openInExternalApp(appName, result.exported_paths);
   };
+
+  const preferredExternalApp = preferences.externalApp;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
@@ -107,13 +209,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 {
                   id: "copy_selected" as const,
                   title: "Copiar Selecionadas",
-                  desc: "Copia keepers + XMP para nova pasta",
+                  desc: "Copia as fotos escolhidas + XMP para nova pasta",
                   icon: Copy,
                 },
                 {
                   id: "move_selected" as const,
                   title: "Mover Selecionadas",
-                  desc: "Move keepers + XMP para pasta final",
+                  desc: "Move as fotos escolhidas + XMP para pasta final",
                   icon: FolderInput,
                 },
               ].map((opt) => {
@@ -191,16 +293,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </label>
             <select
               value={filterScope}
-              onChange={(e) =>
-                setFilterScope(e.target.value as "selected_or_picked" | "rating_gte_1")
-              }
+              onChange={(e) => setFilterScope(e.target.value as ExportScope)}
               className="w-full rounded-xl border border-zinc-700 bg-[#0d0f14] px-3 py-2 text-xs text-zinc-100"
             >
-              <option value="selected_or_picked">
-                {t("Selecionadas IA + Picks Manuais ({count} fotos)", { count: selectedCount })}
-              </option>
-              <option value="rating_gte_1">{t("Apenas fotos com ≥ 1 Estrela")}</option>
+              {scopeOptions.map((opt) => (
+                <option key={opt.id} value={opt.id} disabled={scopeIds[opt.id].length === 0}>
+                  {t(opt.label, { count: scopeIds[opt.id].length })}
+                </option>
+              ))}
             </select>
+            {scopeIds[filterScope].length === 0 && (
+              <p className="mt-1.5 text-[11px] text-amber-400">
+                {t("Nenhuma foto nesta seleção.")}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2 text-xs text-zinc-300">
@@ -244,23 +350,57 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 {result.files_transferred > 0 &&
                   ` · ${t("{count} ficheiros transferidos", { count: result.files_transferred })}`}
               </div>
-              {result.warnings.length > 0 && (
-                <ul className="list-inside list-disc space-y-1 text-amber-300">
-                  {result.warnings.map((warning) => <li key={warning}>{warning}</li>)}
-                </ul>
-              )}
+              {result.warnings.length > 0 && (() => {
+                const truncated = result.warnings.find(
+                  (w): w is Exclude<ExportWarning, string> =>
+                    typeof w !== "string" && w.code === "warnings_truncated"
+                );
+                const listed = result.warnings.filter((w) => w !== truncated);
+                const visible = listed.slice(0, MAX_VISIBLE_WARNINGS);
+                const moreCount =
+                  listed.length - visible.length + (truncated?.count ?? 0);
+                return (
+                  <div className="max-h-40 overflow-y-auto pr-1">
+                    <ul className="list-inside list-disc space-y-1 text-amber-300">
+                      {visible.map((warning, index) => (
+                        <li
+                          key={`${index}-${
+                            typeof warning === "string"
+                              ? warning
+                              : `${warning.code}-${warning.path ?? ""}`
+                          }`}
+                          className="break-all"
+                        >
+                          {renderWarning(warning)}
+                        </li>
+                      ))}
+                      {moreCount > 0 && (
+                        <li>{t("e mais {count} avisos", { count: moreCount })}</li>
+                      )}
+                    </ul>
+                  </div>
+                );
+              })()}
               {window.cullAPI?.isElectron && result.exported_paths.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     onClick={() => openInApp("Adobe Lightroom Classic")}
-                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-100"
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-100 ${
+                      preferredExternalApp === "Adobe Lightroom Classic"
+                        ? "border border-emerald-500/50 bg-emerald-500/10"
+                        : "bg-zinc-800 hover:bg-zinc-700"
+                    }`}
                   >
                     <ExternalLink className="w-3 h-3 text-sky-400" />
                     {t("Abrir no Lightroom Classic")}
                   </button>
                   <button
                     onClick={() => openInApp("Capture One")}
-                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] text-zinc-100"
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-100 ${
+                      preferredExternalApp === "Capture One"
+                        ? "border border-emerald-500/50 bg-emerald-500/10"
+                        : "bg-zinc-800 hover:bg-zinc-700"
+                    }`}
                   >
                     <ExternalLink className="w-3 h-3 text-amber-400" />
                     {t("Abrir no Capture One")}
@@ -289,7 +429,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </button>
           <button
             onClick={handleExport}
-            disabled={running}
+            disabled={running || scopeIds[filterScope].length === 0}
             className="rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 px-5 py-2 text-xs font-semibold text-zinc-950 transition"
           >
             {running ? t("A exportar...") : t("Executar Exportação")}

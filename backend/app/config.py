@@ -15,6 +15,12 @@ MPL_DIR = CACHE_DIR / "matplotlib"
 
 for _d in (DATA_DIR, CACHE_DIR, MODELS_DIR, MPL_DIR):
     _d.mkdir(parents=True, exist_ok=True)
+    # Photo paths, face crops, embeddings and logs live here: keep the
+    # data tree private to this user (no-op where chmod is unsupported).
+    try:
+        _d.chmod(0o700)
+    except OSError:
+        pass
 
 os.environ.setdefault("MPLCONFIGDIR", str(MPL_DIR))
 
@@ -35,6 +41,12 @@ FACE_LANDMARKER_URL = (
     "face_landmarker/face_landmarker/float16/1/face_landmarker.task"
 )
 FACE_LANDMARKER_PATH = MODELS_DIR / "face_landmarker.task"
+# Pinned SHA256 of the float16/1 face_landmarker.task from Google
+# storage (verified 2026-12-19). Downloads and existing files that do
+# not match are refused instead of being loaded into MediaPipe.
+FACE_LANDMARKER_SHA256 = (
+    "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
+)
 
 CLIP_MODEL_NAME = os.environ.get("CULLSTUDIO_CLIP_MODEL", "ViT-B-32")
 CLIP_PRETRAINED = os.environ.get("CULLSTUDIO_CLIP_PRETRAINED", "openai")

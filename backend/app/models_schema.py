@@ -26,6 +26,8 @@ class CullingSettings(BaseModel):
     duplicate_time_window_sec: float = Field(12.0, ge=0.0, le=120.0)
     closed_eyes_tolerance: float = Field(0.48, ge=0.1, le=0.95)
     sharpness_min_threshold: float = Field(40.0, ge=0.0, le=95.0)
+    eye_sharpness_threshold: float = Field(40.0, ge=0.0, le=95.0)
+    require_detected_eyes: bool = False
     max_keepers_per_stack: int = Field(1, ge=1, le=10)
     keep_singletons_even_if_soft: bool = False
     exposure_reject_threshold: float = Field(25.0, ge=0.0, le=80.0)
@@ -36,14 +38,14 @@ class CreateAlbumRequest(BaseModel):
     name: Optional[str] = None
     folder_path: str
     include_subfolders: bool = True
-    selected_files: Optional[List[str]] = Field(None, max_length=20000)
+    selected_files: Optional[List[str]] = Field(None, max_length=200000)
     settings: CullingSettings = Field(default_factory=CullingSettings)
 
 
 class InspectFolderRequest(BaseModel):
     folder_path: str
     include_subfolders: bool = True
-    selected_files: Optional[List[str]] = Field(None, max_length=20000)
+    selected_files: Optional[List[str]] = Field(None, max_length=200000)
 
 
 class InspectFolderResponse(BaseModel):
@@ -168,7 +170,9 @@ class AlbumSummary(BaseModel):
 
 
 class BatchUpdatePhotosRequest(BaseModel):
-    photo_ids: List[int] = Field(max_length=20000)
+    # Same 200k ceiling as export: a filtered selection on a large
+    # album can legitimately exceed 20k photos.
+    photo_ids: List[int] = Field(max_length=200000)
     rating: Optional[int] = Field(None, ge=0, le=5)
     color_label: Optional[ColorLabel] = None
     user_flag: Optional[UserFlag] = None
@@ -176,7 +180,7 @@ class BatchUpdatePhotosRequest(BaseModel):
 
 
 class RemoveAlbumPhotosRequest(BaseModel):
-    photo_ids: List[int] = Field(min_length=1, max_length=20000)
+    photo_ids: List[int] = Field(min_length=1, max_length=200000)
     send_to_trash: bool = False
 
 
@@ -190,6 +194,7 @@ class ExportRequest(BaseModel):
     destination_folder: Optional[str] = None
     preserve_folder_structure: bool = False
     include_paired_raw: bool = True
-    filter_scope: Literal["selected_or_picked", "rating_gte_1", "custom_ids"] = "selected_or_picked"
-    photo_ids: Optional[List[int]] = Field(None, max_length=20000)
+    filter_scope: Literal["selected_or_picked", "rating_gte_1", "custom_ids", "all"] = "selected_or_picked"
+    # Large albums: a filtered selection can legitimately exceed 20k photos.
+    photo_ids: Optional[List[int]] = Field(None, max_length=200000)
     write_xmp_for_all: bool = True

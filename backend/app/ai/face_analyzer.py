@@ -280,7 +280,7 @@ def analyze_person_focus(bgr_img: np.ndarray) -> Tuple[bool, Optional[float]]:
 
     for (rx, ry, rw, rh), score in zip(rects, weights):
         conf = float(score[0]) if isinstance(score, (list, tuple, np.ndarray)) else float(score)
-        if conf < 0.45:
+        if conf < 0.70:  # HOG fires on trees/textures below this
             continue
         x0 = max(0, int(rx * inv_scale))
         y0 = max(0, int(ry * inv_scale))
@@ -335,7 +335,11 @@ def analyze_faces(
         return _fallback_opencv_faces(bgr_img, faces_dir, photo_id)
 
     if not result.face_landmarks:
-        return _fallback_opencv_faces(bgr_img, faces_dir, photo_id)
+        # MediaPipe ran and found no face: trust it. The Haar fallback
+        # fires on trees/textures and stored fake faces in landscapes,
+        # which then showed under "Faces only" and forced Portrait.
+        # Haar is only for when MediaPipe is unavailable or errors.
+        return []
 
     faces: List[Dict[str, Any]] = []
     for idx, lm in enumerate(result.face_landmarks):

@@ -8,11 +8,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import config, database, pipeline
+from . import config, cull_log, database, pipeline
 from .ai.model_manager import (
     ensure_face_landmarker_model,
     get_ai_runtime_status,
@@ -81,7 +82,21 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="CullStudio AI Backend", version="1.0.0", lifespan=lifespan)
+# No interactive docs/OpenAPI in the shipped backend: the API surface
+# is for our own renderer only.
+app = FastAPI(
+    title="CullStudio AI Backend",
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+
+# Belt-and-braces against DNS rebinding: only loopback Host headers.
+app.add_middleware(
+    TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
+)
 
 # Only our own renderer may call this API: the packaged app (file://,
 # which sends Origin "null") and the Vite dev server. A wildcard here
@@ -100,18 +115,16 @@ app.add_middleware(
 
 
 def _expected_api_token() -> str:
-    """Per-launch token set by Electron when it spawns this backend.
-
-    Empty when the backend is started manually for development, in
-    which case no token is required (developer workflow only).
-    """
+    """Per-launch token set by Electron when it spawns this backend."""
     return os.environ.get("CULLSTUDIO_API_TOKEN", "")
 
 
 def _token_matches(provided: str | None) -> bool:
     expected = _expected_api_token()
     if not expected:
-        return True
+        # Fail closed: without a configured token the API stays locked,
+        # unless a developer explicitly opts into the open dev mode.
+        return os.environ.get("CULLSTUDIO_DEV_NO_AUTH") == "1"
     return bool(provided) and secrets.compare_digest(provided, expected)
 
 
@@ -138,6 +151,40 @@ def health() -> Dict[str, Any]:
         "ok": True,
         "ai": get_ai_runtime_status(),
     }
+
+
+@app.get("/api/cull-logs")
+def list_cull_logs() -> List[Dict[str, Any]]:
+    return cull_log.list_cull_runs()
+
+
+@app.get("/api/cull-logs/{run_id}")
+def get_cull_log(run_id: str) -> Dict[str, Any]:
+    run = cull_log.get_cull_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Cull log not found")
+    return run
+
+
+@app.get("/api/cull-logs/{run_id}/export")
+def export_cull_log(run_id: str, format: str = "txt") -> PlainTextResponse:
+    run = cull_log.get_cull_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Cull log not found")
+    if format == "json":
+        import json as _json
+        body, media, ext = _json.dumps(run, indent=2, ensure_ascii=False), "application/json", "json"
+    elif format == "report":
+        body, media, ext = cull_log.render_report(run), "text/plain", "txt"
+    elif format == "csv":
+        body, media, ext = cull_log.render_csv(run), "text/csv", "csv"
+    else:
+        body, media, ext = cull_log.render_txt(run), "text/plain", "txt"
+    return PlainTextResponse(
+        body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="cull-log-{run_id}.{ext}"'},
+    )
 
 
 @app.get("/api/presets")
@@ -460,6 +507,21 @@ def export_album(album_id: int, req: ExportRequest) -> Dict[str, Any]:
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except FileExistsError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"O ficheiro já existe no destino: {exc.filename or exc}",
+        ) from exc
+    except OSError as exc:
+        # Unwritable destination, disk full, case-insensitive name
+        # collision, etc.: report the real reason instead of a bare
+        # 500 the UI can only show as "Erro 500".
+        reason = exc.strerror or str(exc)
+        where = f" ({exc.filename})" if exc.filename else ""
+        raise HTTPException(
+            status_code=400,
+            detail=f"Não foi possível exportar: {reason}{where}",
+        ) from exc
 
 
 @app.websocket("/ws/albums/{album_id}")

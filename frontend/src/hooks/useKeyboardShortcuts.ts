@@ -69,7 +69,9 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
       } else if (k === "g") {
         e.preventDefault();
         handlers.onSetViewMode("grid");
-      } else if (k === "e" || e.key === " ") {
+      } else if (k === "e" || (e.key === " " && target?.tagName !== "BUTTON")) {
+        // Space on a focused button must activate that button (native
+        // behavior), not toggle Loupe behind the user's back.
         e.preventDefault();
         handlers.onToggleLoupe();
       } else if (k === "c") {

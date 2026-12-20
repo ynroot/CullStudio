@@ -3,11 +3,12 @@ from __future__ import annotations
 import errno
 import os
 import shutil
+import sys
 import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from .models_schema import ExportRequest, PhotoOut
 
@@ -58,6 +59,21 @@ def resolve_xmp_rating_and_label(photo: PhotoOut) -> Tuple[int, str]:
     return rating, label
 
 
+def _sidecar_key(sidecar: Path, platform: str | None = None) -> str:
+    """Identity of a sidecar file for shared-sidecar detection.
+
+    Resolved, so symlinked folders pointing at the same file share
+    one key. Casefolded only on case-insensitive platforms
+    (macOS/Windows): IMG_1.jpg and img_1.JPG resolve to the same
+    IMG_1.xmp there and must conflict, while on Linux they are
+    genuinely different files and must never merge.
+    """
+    resolved = str(sidecar.resolve(strict=False))
+    if (platform or sys.platform) in ("darwin", "win32"):
+        return resolved.casefold()
+    return resolved
+
+
 def write_xmp_sidecar(media_path: Path, rating: int, label: str) -> Path:
     xmp_path = media_path.with_suffix(".xmp")
     _atomic_write(xmp_path, _build_xmp_content(media_path, rating, label))
@@ -102,6 +118,8 @@ def _build_xmp_content(media_path: Path, rating: int, label: str) -> bytes:
 
 
 def _filter_target_photos(photos: List[PhotoOut], req: ExportRequest) -> List[PhotoOut]:
+    if req.filter_scope == "all":
+        return list(photos)
     if req.filter_scope == "custom_ids" and req.photo_ids is not None:
         id_set = set(req.photo_ids)
         return [p for p in photos if p.id in id_set]
@@ -115,6 +133,16 @@ def _filter_target_photos(photos: List[PhotoOut], req: ExportRequest) -> List[Ph
     ]
 
 
+# Export warnings are structured ({code, path/detail/count}) so the
+# frontend can render them in the UI language; plain strings from
+# older backends still render as-is there. At most MAX_EXPORT_WARNINGS
+# are returned, plus one warnings_truncated summary with the omitted
+# count -- a huge album with many missing files must not produce an
+# unbounded response or an unscrollable modal list.
+ExportWarning = Dict[str, Union[str, int]]
+MAX_EXPORT_WARNINGS = 20
+
+
 def export_photos(
     photos: List[PhotoOut],
     req: ExportRequest,
@@ -122,23 +150,79 @@ def export_photos(
     source_folder: Optional[str] = None,
 ) -> Dict[str, object]:
     targets = _filter_target_photos(photos, req)
-    xmp_pool = photos if req.write_xmp_for_all else targets
-    xmp_updates: Dict[Path, bytes] = {}
+    target_ids = {p.id for p in targets}
+    # Targets first: if a target and a non-target ever contend for the
+    # same sidecar, the photo actually being exported wins.
+    xmp_pool = (
+        targets + [p for p in photos if p.id not in target_ids]
+        if req.write_xmp_for_all
+        else targets
+    )
+    # Keyed by _sidecar_key (resolved, casefolded where the FS is
+    # case-insensitive); the original first-seen path is preserved
+    # for writing/messages. Targets are pooled first, so a shared
+    # sidecar keeps the target photo's path spelling.
+    xmp_updates: Dict[str, Tuple[Path, bytes]] = {}
+    # Scope per sidecar for the write phase: True when any TARGET
+    # photo needs this sidecar (shared target+non-target counts as
+    # target), False only for sidecars no exported photo needs.
+    xmp_sidecar_is_target: Dict[str, bool] = {}
+    xmp_sidecar_counts: Dict[str, int] = {}
     xmp_written = 0
+    warnings: List[ExportWarning] = []
+    warnings_omitted = 0
+
+    def add_warning(warning: ExportWarning) -> None:
+        nonlocal warnings_omitted
+        if len(warnings) < MAX_EXPORT_WARNINGS:
+            warnings.append(warning)
+        else:
+            warnings_omitted += 1
 
     for photo in xmp_pool:
+        in_scope = photo.id in target_ids
         rating, label = resolve_xmp_rating_and_label(photo)
         sources = [Path(photo.file_path)]
         if req.include_paired_raw and photo.paired_raw_path:
             sources.append(Path(photo.paired_raw_path))
         for source in sources:
+            # With write_xmp_for_all, one missing/corrupt file outside
+            # the export scope must not block exporting healthy
+            # selected photos: skip it with a warning. Problems inside
+            # the scope still fail loudly.
             if not source.is_file():
-                raise ValueError(f"Ficheiro de origem não encontrado: {source}")
+                if in_scope:
+                    raise ValueError(f"Ficheiro de origem não encontrado: {source}")
+                add_warning({"code": "xmp_missing_non_target", "path": str(source)})
+                continue
             sidecar = source.with_suffix(".xmp")
-            content = _build_xmp_content(source, rating, label)
-            if sidecar in xmp_updates and xmp_updates[sidecar] != content:
-                raise ValueError(f"Mais de uma fotografia tenta atualizar o mesmo XMP: {sidecar}")
-            xmp_updates[sidecar] = content
+            try:
+                content = _build_xmp_content(source, rating, label)
+            except ValueError:
+                if in_scope:
+                    raise
+                add_warning({"code": "xmp_invalid_non_target", "path": str(sidecar)})
+                continue
+            except OSError:
+                # Unreadable sidecar outside the scope (permissions,
+                # sidecar path is a directory, ...): warn, never block
+                # exporting the selected photos.
+                if in_scope:
+                    raise
+                add_warning({"code": "xmp_unreadable_non_target", "path": str(sidecar)})
+                continue
+            key = _sidecar_key(sidecar)
+            if key in xmp_updates and xmp_updates[key][1] != content:
+                if in_scope:
+                    raise ValueError(f"Mais de uma fotografia tenta atualizar o mesmo XMP: {sidecar}")
+                add_warning({"code": "xmp_conflict_non_target", "path": str(sidecar)})
+                continue
+            if key not in xmp_updates:
+                xmp_updates[key] = (sidecar, content)
+            xmp_sidecar_is_target[key] = (
+                xmp_sidecar_is_target.get(key, False) or in_scope
+            )
+            xmp_sidecar_counts[key] = xmp_sidecar_counts.get(key, 0) + 1
             xmp_written += 1
 
     transfer_records: List[Tuple[Path, Path, bool]] = []
@@ -168,8 +252,10 @@ def export_photos(
             if not source_root.is_dir():
                 raise ValueError(f"A pasta de origem não foi encontrada: {source_root}")
 
+        sidecar_transfer_keys: set[str] = set()
+
         def add_transfer(source: Path, is_media: bool) -> Path:
-            if not source.is_file() and source not in xmp_updates:
+            if not source.is_file() and _sidecar_key(source) not in xmp_updates:
                 raise ValueError(f"Ficheiro de origem não encontrado: {source}")
             source_key = source.resolve()
             if source_root is None:
@@ -204,7 +290,14 @@ def export_photos(
             for source in sources:
                 add_transfer(source, is_media=True)
                 sidecar = source.with_suffix(".xmp")
-                if sidecar.exists() or sidecar in xmp_updates:
+                sidecar_key = _sidecar_key(sidecar)
+                # Case-variant/symlinked sources share one sidecar
+                # file: transfer it once (first spelling wins), or
+                # the second copy/move would collide with itself.
+                if sidecar_key not in sidecar_transfer_keys and (
+                    sidecar.exists() or sidecar_key in xmp_updates
+                ):
+                    sidecar_transfer_keys.add(sidecar_key)
                     add_transfer(sidecar, is_media=False)
 
             new_main_path = str(media_destinations[Path(photo.file_path)])
@@ -224,15 +317,35 @@ def export_photos(
         else:
             destination_dir.mkdir(parents=True, exist_ok=True)
 
-    xmp_backups: Dict[Path, Optional[bytes]] = {}
+    xmp_backups: Dict[str, Tuple[Path, Optional[bytes]]] = {}
     committed_destinations: List[Path] = []
-    warnings: List[str] = []
     database_committed = False
 
     try:
-        for sidecar, content in xmp_updates.items():
-            xmp_backups[sidecar] = sidecar.read_bytes() if sidecar.exists() else None
-            _atomic_write(sidecar, content)
+        for key, (sidecar, content) in xmp_updates.items():
+            try:
+                original = sidecar.read_bytes() if sidecar.exists() else None
+                xmp_backups[key] = (sidecar, original)
+                _atomic_write(sidecar, content)
+            except OSError as exc:
+                if xmp_sidecar_is_target.get(key, True):
+                    raise
+                # Non-target-only sidecar failed at write time
+                # (read-only file/folder, vanished, ...): warn and
+                # skip instead of blocking the export. _atomic_write
+                # replaces via temp file, so a failed write leaves
+                # the original sidecar intact; drop its backup entry
+                # so a later rollback never touches it either.
+                xmp_backups.pop(key, None)
+                xmp_written -= xmp_sidecar_counts.get(key, 1)
+                add_warning(
+                    {
+                        "code": "xmp_write_failed_non_target",
+                        "path": str(sidecar),
+                        "detail": str(exc),
+                    }
+                )
+                continue
 
         if destination_dir is not None:
             with tempfile.TemporaryDirectory(prefix=".cullstudio-export-", dir=destination_dir) as stage_dir:
@@ -273,7 +386,13 @@ def export_photos(
                     try:
                         source.unlink()
                     except OSError as exc:
-                        warnings.append(f"Não foi possível remover a origem {source}: {exc}")
+                        add_warning(
+                            {
+                                "code": "remove_source_failed",
+                                "path": str(source),
+                                "detail": str(exc),
+                            }
+                        )
 
     except Exception as exc:
         if not database_committed:
@@ -283,7 +402,7 @@ def export_photos(
                     destination.unlink(missing_ok=True)
                 except OSError as rollback_exc:
                     rollback_errors.append(f"{destination}: {rollback_exc}")
-            for sidecar, original in xmp_backups.items():
+            for sidecar, original in xmp_backups.values():
                 try:
                     if original is None:
                         sidecar.unlink(missing_ok=True)
@@ -318,5 +437,9 @@ def export_photos(
         "xmp_written": xmp_written,
         "files_transferred": files_transferred,
         "exported_paths": exported_paths,
-        "warnings": warnings,
+        "warnings": (
+            warnings + [{"code": "warnings_truncated", "count": warnings_omitted}]
+            if warnings_omitted
+            else warnings
+        ),
     }
