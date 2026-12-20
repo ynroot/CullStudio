@@ -23,7 +23,9 @@
     "files": [
       "dist-electron/**/*",
       "frontend/dist/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE",
+      "NOTICE"
     ],
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "directories": {
@@ -31,6 +33,14 @@
       "output": "release"
     },
     "extraResources": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "NOTICE",
+        "to": "NOTICE"
+      },
       {
         "from": "backend/dist/cullstudio-backend",
         "to": "backend"
