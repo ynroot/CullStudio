@@ -17,6 +17,14 @@ let backendProcess: ChildProcess | null = null;
 let backendToken: string | null = null;
 let isQuitting = false;
 let backendStarting = false;
+// True only after the backend WE spawned answered health this launch.
+// Reuse on re-activate requires this, so a foreign process answering
+// during our startup window is still refused as a squatter.
+let backendReady = false;
+// Single in-flight window creation shared by startup and macOS
+// re-activate: a Dock click during startup must join the same
+// creation instead of racing a second ensureBackendRunning/window.
+let windowCreating: Promise<void> | null = null;
 
 const DEV_URL = "http://127.0.0.1:5173";
 
@@ -62,16 +70,14 @@ function updateAppIcon(): void {
   }
 }
 
-function checkUrlReady(url: string): Promise<boolean> {
+// Lenient probe for the Vite dev server only. Never sends the
+// backend token anywhere except our own backend health endpoint.
+function checkDevUrlReady(url: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const req = http.get(
-      url,
-      backendToken ? { headers: { "X-CullStudio-Token": backendToken } } : {},
-      (res) => {
-        res.resume();
-        resolve((res.statusCode ?? 500) < 500);
-      }
-    );
+    const req = http.get(url, (res) => {
+      res.resume();
+      resolve((res.statusCode ?? 500) < 500);
+    });
     req.on("error", () => resolve(false));
     req.setTimeout(800, () => {
       req.destroy();
@@ -80,9 +86,67 @@ function checkUrlReady(url: string): Promise<boolean> {
   });
 }
 
+type BackendHealth = "ok" | "foreign" | "down";
+
+// Backend readiness is strict: only HTTP 200 from /api/health counts
+// as ready. 401/403/404 means something else is on the port -- it
+// must never mark our backend ready. No answer (or a transient 5xx
+// from a busy backend) is "down": not ready yet, keep waiting.
+function checkBackendHealth(): Promise<BackendHealth> {
+  return new Promise((resolve) => {
+    const req = http.get(
+      `${BACKEND_URL}/api/health`,
+      backendToken ? { headers: { "X-CullStudio-Token": backendToken } } : {},
+      (res) => {
+        res.resume();
+        // 401/403/404: a process that is not our authenticated
+        // backend. Other statuses (e.g. a transient 500 from our own
+        // busy backend) are just "not ready yet".
+        resolve(
+          res.statusCode === 200
+            ? "ok"
+            : res.statusCode === 401 || res.statusCode === 403 || res.statusCode === 404
+              ? "foreign"
+              : "down"
+        );
+      }
+    );
+    req.on("error", () => resolve("down"));
+    req.setTimeout(800, () => {
+      req.destroy();
+      resolve("down");
+    });
+  });
+}
+
+function ownBackendAlive(): boolean {
+  return (
+    backendProcess !== null &&
+    // A failed spawn (ENOENT etc.) never gets a pid and may never
+    // fire "exit": without this, the dead handle would look alive
+    // forever and wedge every later ensureBackendRunning call.
+    backendProcess.pid !== undefined &&
+    backendProcess.exitCode === null &&
+    backendProcess.signalCode === null &&
+    !backendProcess.killed
+  );
+}
+
 async function ensureBackendRunning(): Promise<void> {
-  const alreadyUp = await checkUrlReady(`${BACKEND_URL}/api/health`);
-  if (alreadyUp) {
+  const health = await checkBackendHealth();
+  if (health === "ok") {
+    if (ownBackendAlive()) {
+      // Our own backend from this launch is still running (e.g. macOS
+      // close-window then Dock re-activate, or a slow first start that
+      // timed out at 18s and only became healthy by this retry). The
+      // health check above already presented this launch's token and
+      // got 200 while our process is alive, so reuse it instead of
+      // refusing our own process as a port squatter. A 200 after our
+      // process exited is a foreign process and falls through to the
+      // packaged refusal below -- it must never set backendReady.
+      backendReady = true;
+      return;
+    }
     if (app.isPackaged) {
       // Something we did not start is answering on the backend port.
       // Refuse to trust it: it could be any local process.
@@ -92,6 +156,47 @@ async function ensureBackendRunning(): Promise<void> {
       );
     }
     return; // Dev workflow: reuse the manually started backend.
+  }
+  if (health === "foreign" && !ownBackendAlive()) {
+    // Something answers on the port but is not a healthy CullStudio
+    // backend for this launch (401/404/...). Spawning ours would
+    // just fail to bind; say so plainly instead of timing out.
+    throw new Error(
+      `Port ${BACKEND_PORT} is already in use by another process. ` +
+        "Close it and reopen CullStudio."
+    );
+  }
+
+  if (ownBackendAlive()) {
+    // Our backend process exists but did not answer 200 yet (still
+    // starting, or briefly busy). Wait for it rather than spawning a
+    // second backend onto the same port. A foreign answer while our
+    // process is alive means ours lost the bind race: refuse.
+    for (let i = 0; i < 60; i++) {
+      if (!ownBackendAlive()) break;
+      const waited = await checkBackendHealth();
+      // "ok" only counts while OUR process is still alive: if it
+      // exited during the probe and something else now answers 200,
+      // that is a foreign process, not our backend becoming ready.
+      if (waited === "ok" && ownBackendAlive()) { backendReady = true; return; }
+      if (waited === "ok" || (waited === "foreign" && !ownBackendAlive())) {
+        throw new Error(
+          `Port ${BACKEND_PORT} is already in use by another process. ` +
+            "Close it and reopen CullStudio."
+        );
+      }
+      if (waited === "foreign" && backendReady) {
+        throw new Error(
+          `Port ${BACKEND_PORT} is already in use by another process. ` +
+            "Close it and reopen CullStudio."
+        );
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    if (ownBackendAlive()) {
+      throw new Error("The CullStudio backend did not become ready.");
+    }
+    // It exited while waiting; fall through and start a fresh one.
   }
 
   const projectRoot = path.resolve(__dirname, "..");
@@ -136,39 +241,87 @@ async function ensureBackendRunning(): Promise<void> {
   backendToken = randomBytes(32).toString("hex");
   backendStarting = true;
   const launch = { error: null as Error | null };
-  backendProcess = spawn(command, args, {
-    cwd,
-    stdio: "pipe",
-    windowsHide: true,
-    env: {
-      ...process.env,
-      PYTHONUNBUFFERED: "1",
-      CULLSTUDIO_API_TOKEN: backendToken,
-    },
-  });
+  let proc: ChildProcess;
+  try {
+    proc = spawn(command, args, {
+      cwd,
+      stdio: "pipe",
+      windowsHide: true,
+      env: {
+        ...process.env,
+        PYTHONUNBUFFERED: "1",
+        CULLSTUDIO_API_TOKEN: backendToken,
+      },
+    });
+  } catch (error) {
+    // Synchronous spawn failure: no process, no events will fire.
+    // Reset the starting flag/token so a retry is not wedged.
+    backendStarting = false;
+    backendToken = null;
+    backendReady = false;
+    throw new Error(
+      `Could not start the backend: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
 
-  backendProcess.stdout?.on("data", (d) => process.stdout.write(`[backend] ${d}`));
-  backendProcess.stderr?.on("data", (d) => process.stderr.write(`[backend] ${d}`));
-  backendProcess.once("error", (error) => {
-    launch.error = error;
-  });
-  backendProcess.once("exit", (code) => {
-    const wasRunning = backendProcess !== null;
+  backendProcess = proc;
+  proc.stdout?.on("data", (d) => process.stdout.write(`[backend] ${d}`));
+  proc.stderr?.on("data", (d) => process.stderr.write(`[backend] ${d}`));
+  // A spawn failure (ENOENT, permission) fires "error" and "close"
+  // but NOT necessarily "exit". Handle all three through one
+  // guarded cleanup so the globals never keep pointing at a dead
+  // handle. Only the current backend may clear them: a stale
+  // process ending after a replacement spawned must not wipe the
+  // new backend's process/token/ready state. The identity guard
+  // also makes error+close (or exit+close) show the dialog once.
+  const onBackendGone = (code: number | null) => {
+    if (backendProcess !== proc) return;
     backendProcess = null;
     backendToken = null;
-    if (wasRunning && !isQuitting && mainWindow && !backendStarting) {
+    backendReady = false;
+    if (!isQuitting && mainWindow && !backendStarting) {
       dialog.showErrorBox(
         "CullStudio backend stopped",
         `The local backend exited unexpectedly (code ${code ?? "unknown"}). ` +
           "Please restart CullStudio."
       );
     }
+  };
+  proc.once("error", (error) => {
+    launch.error = error;
+    onBackendGone(null);
   });
+  proc.once("exit", (code) => onBackendGone(code));
+  proc.once("close", (code) => onBackendGone(code));
 
   for (let i = 0; i < 60; i++) {
-    if (await checkUrlReady(`${BACKEND_URL}/api/health`)) {
+    const spawnedHealth = await checkBackendHealth();
+    const spawnedAlive =
+      backendProcess === proc &&
+      proc.pid !== undefined &&
+      proc.exitCode === null &&
+      proc.signalCode === null &&
+      !proc.killed;
+    if (spawnedHealth === "ok" && spawnedAlive) {
       backendStarting = false;
+      backendReady = true;
       return;
+    }
+    if (spawnedHealth === "ok" && !spawnedAlive) {
+      // Our backend exited and something else now answers 200: a
+      // foreign process took the port. Never mark it ready.
+      backendStarting = false;
+      throw new Error(
+        `Port ${BACKEND_PORT} is already in use by another process. ` +
+          "Close it and reopen CullStudio."
+      );
+    }
+    if (spawnedHealth === "foreign" && !ownBackendAlive()) {
+      backendStarting = false;
+      throw new Error(
+        `Port ${BACKEND_PORT} is already in use by another process. ` +
+          "Close it and reopen CullStudio."
+      );
     }
     if (launch.error) {
       backendStarting = false;
@@ -180,49 +333,83 @@ async function ensureBackendRunning(): Promise<void> {
   throw new Error("The CullStudio backend did not become ready.");
 }
 
-async function createWindow(): Promise<void> {
-  await ensureBackendRunning();
+function hasLiveWindow(): boolean {
+  return mainWindow !== null && !mainWindow.isDestroyed();
+}
 
-  mainWindow = new BrowserWindow({
-    width: 1520,
-    height: 940,
-    minWidth: 1120,
-    minHeight: 720,
-    backgroundColor: "#0e1015",
-    ...(process.platform === "darwin"
-      ? {
-          titleBarStyle: "hiddenInset" as const,
-          trafficLightPosition: { x: 16, y: 14 },
-        }
-      : {}),
-    title: "CullStudio",
-    webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      sandbox: true,
-    },
-  });
-  updateAppIcon();
-
-  // The renderer must never navigate away or open new windows: it only
-  // ever shows our own UI (packaged files, or the Vite dev server in dev).
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  mainWindow.webContents.on("will-navigate", (event, url) => {
-    if (!isTrustedUrl(url)) event.preventDefault();
-  });
-
-  if (!app.isPackaged && (await checkUrlReady(DEV_URL))) {
-    await mainWindow.loadURL(DEV_URL);
-  } else {
-    const prodHtml = path.resolve(__dirname, "..", "frontend", "dist", "index.html");
-    await mainWindow.loadFile(prodHtml);
+function createWindow(retryIfWindowless = false): Promise<void> {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+    return Promise.resolve();
   }
+  if (windowCreating) {
+    if (!retryIfWindowless) return windowCreating;
+    // Explicit re-open (Dock activate / second instance) joining a
+    // creation that may resolve windowless (window closed during
+    // load): retry creation exactly once. The retry itself joins
+    // without chaining further retries, so this cannot loop; extra
+    // joiners share the single retry via windowCreating.
+    return windowCreating.then(() =>
+      hasLiveWindow() ? undefined : createWindow(false)
+    );
+  }
+  windowCreating = (async () => {
+    await ensureBackendRunning();
+    if (mainWindow && !mainWindow.isDestroyed()) return;
 
-  mainWindow.on("closed", () => {
-    mainWindow = null;
+    const win = new BrowserWindow({
+      width: 1520,
+      height: 940,
+      minWidth: 1120,
+      minHeight: 720,
+      backgroundColor: "#0e1015",
+      ...(process.platform === "darwin"
+        ? {
+            titleBarStyle: "hiddenInset" as const,
+            trafficLightPosition: { x: 16, y: 14 },
+          }
+        : {}),
+      title: "CullStudio",
+      webPreferences: {
+        preload: path.join(__dirname, "preload.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        webSecurity: true,
+        sandbox: true,
+      },
+    });
+    mainWindow = win;
+    // Register before any awaited load: a close during load must not
+    // leave a stale destroyed window in mainWindow.
+    win.on("closed", () => {
+      if (mainWindow === win) mainWindow = null;
+    });
+    updateAppIcon();
+
+    // The renderer must never navigate away or open new windows: it only
+    // ever shows our own UI (packaged files, or the Vite dev server in dev).
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (event, url) => {
+      if (!isTrustedUrl(url)) event.preventDefault();
+    });
+
+    try {
+      if (!app.isPackaged && (await checkDevUrlReady(DEV_URL))) {
+        if (!win.isDestroyed()) await win.loadURL(DEV_URL);
+      } else {
+        const prodHtml = path.resolve(__dirname, "..", "frontend", "dist", "index.html");
+        if (!win.isDestroyed()) await win.loadFile(prodHtml);
+      }
+    } catch (error) {
+      // Closed while loading is a normal macOS path, not a startup
+      // failure; the next activate creates a fresh window.
+      if (!win.isDestroyed()) throw error;
+    }
+  })().finally(() => {
+    windowCreating = null;
   });
+  return windowCreating;
 }
 
 function openPreferences(): void {
@@ -493,9 +680,14 @@ if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    if (mainWindow) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
+    } else {
+      createWindow(true).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        dialog.showErrorBox("CullStudio could not start", message);
+      });
     }
   });
 
@@ -525,7 +717,12 @@ app.on("window-all-closed", () => {
 });
 
 app.on("activate", () => {
-  if (hasSingleInstanceLock && mainWindow === null) createWindow();
+  if (hasSingleInstanceLock && (mainWindow === null || mainWindow.isDestroyed() || windowCreating)) {
+    createWindow(true).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      dialog.showErrorBox("CullStudio could not start", message);
+    });
+  }
 });
 
 app.on("before-quit", () => {
