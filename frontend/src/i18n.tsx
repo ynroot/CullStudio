@@ -93,6 +93,24 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "conservative": "Conservador",
     "balanced": "Equilibrado",
     "aggressive": "Agressivo",
+    "Cull logs": "Registos de culling",
+    "Easy report": "Relatório fácil",
+    "No cull logs yet. Run a cull first.": "Ainda não há registos de culling. Executa primeiro um culling.",
+    "Select a cull run to analyze it.": "Seleciona uma execução de culling para a analisar.",
+    "Photos checked": "Fotografias verificadas",
+    "Keepers": "Selecionadas",
+    "Rejected": "Rejeitadas",
+    "Why photos were rejected": "Porque foram rejeitadas fotografias",
+    "Nothing was rejected.": "Nada foi rejeitado.",
+    "Scenes found": "Cenas encontradas",
+    "AI used": "IA utilizada",
+    "Scene AI: worked": "IA de cena: funcionou",
+    "photos classified": "fotografias classificadas",
+    "Faces": "Rostos",
+    "in": "em",
+    "photos": "fotografias",
+    "Full technical log: use the TXT, JSON or CSV export above.": "Registo técnico completo: usa a exportação TXT, JSON ou CSV acima.",
+    "Search photos...": "Pesquisar fotografias...",
   },
   en: {
     "Language": "Language",
@@ -435,6 +453,19 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "Exportação concluída com sucesso!": "Export completed successfully!",
     "{selected} selecionadas · {xmp} sidecars .xmp gravados": "{selected} selected · {xmp} .xmp sidecars written",
     "{count} ficheiros transferidos": "{count} files transferred",
+    "XMP não escrito para fotografia fora da seleção (ficheiro em falta): {path}":
+      "XMP not written for a photo outside the selection (missing file): {path}",
+    "XMP não escrito para fotografia fora da seleção (XMP inválido): {path}":
+      "XMP not written for a photo outside the selection (invalid XMP): {path}",
+    "XMP não escrito para fotografia fora da seleção (XMP ilegível): {path}":
+      "XMP not written for a photo outside the selection (unreadable XMP): {path}",
+    "XMP não escrito para fotografia fora da seleção (falha ao gravar): {path}":
+      "XMP not written for a photo outside the selection (write failed): {path}",
+    "XMP mantido da fotografia selecionada; ignorado conflito fora da seleção: {path}":
+      "Kept the selected photo's XMP; ignored a conflict outside the selection: {path}",
+    "Não foi possível remover a origem {path}: {detail}":
+      "Could not remove the source {path}: {detail}",
+    "e mais {count} avisos": "and {count} more warnings",
     "Abrir no Lightroom Classic": "Open in Lightroom Classic",
     "Abrir no Capture One": "Open in Capture One",
     "Abrir no Finder": "Show in file manager",
@@ -487,6 +518,12 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "green": "Green",
     "blue": "Blue",
     "purple": "Purple",
+    "Apagar o álbum \u201c{name}\u201d?": "Delete the album \u201c{name}\u201d?",
+    "Serão apagados o álbum, as classificações e a análise de {count} fotografias. Os ficheiros originais permanecem no disco e não são alterados.":
+      "The album, ratings, and analysis for {count} photos will be deleted. Original files stay on disk and are not modified.",
+    "A apagar...": "Deleting...",
+    "Não foi possível guardar a alteração. A fotografia voltou ao estado anterior.":
+      "Could not save the change. The photo was restored to its previous state.",
   },
   fr: {
     "Language": "Langue",
@@ -830,6 +867,19 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "Exportação concluída com sucesso!": "Exportation terminée avec succès !",
     "{selected} selecionadas · {xmp} sidecars .xmp gravados": "{selected} sélectionnées · {xmp} fichiers XMP écrits",
     "{count} ficheiros transferidos": "{count} fichiers transférés",
+    "XMP não escrito para fotografia fora da seleção (ficheiro em falta): {path}":
+      "XMP non écrit pour une photo hors sélection (fichier manquant) : {path}",
+    "XMP não escrito para fotografia fora da seleção (XMP inválido): {path}":
+      "XMP non écrit pour une photo hors sélection (XMP invalide) : {path}",
+    "XMP não escrito para fotografia fora da seleção (XMP ilegível): {path}":
+      "XMP non écrit pour une photo hors sélection (XMP illisible) : {path}",
+    "XMP não escrito para fotografia fora da seleção (falha ao gravar): {path}":
+      "XMP non écrit pour une photo hors sélection (échec d’écriture) : {path}",
+    "XMP mantido da fotografia selecionada; ignorado conflito fora da seleção: {path}":
+      "XMP de la photo sélectionnée conservé ; conflit hors sélection ignoré : {path}",
+    "Não foi possível remover a origem {path}: {detail}":
+      "Impossible de supprimer la source {path} : {detail}",
+    "e mais {count} avisos": "et {count} avertissements de plus",
     "Abrir no Lightroom Classic": "Ouvrir dans Lightroom Classic",
     "Abrir no Capture One": "Ouvrir dans Capture One",
     "Abrir no Finder": "Afficher dans le gestionnaire de fichiers",
@@ -881,6 +931,30 @@ const messages: Record<AppLanguage, Record<string, string>> = {
     "green": "Vert",
     "blue": "Bleu",
     "purple": "Violet",
+    "Apagar o álbum \u201c{name}\u201d?": "Supprimer l’album \u201c{name}\u201d ?",
+    "Serão apagados o álbum, as classificações e a análise de {count} fotografias. Os ficheiros originais permanecem no disco e não são alterados.":
+      "L’album, les notes et l’analyse de {count} photos seront supprimés. Les fichiers originaux restent sur le disque et ne sont pas modifiés.",
+    "A apagar...": "Suppression...",
+    "Não foi possível guardar a alteração. A fotografia voltou ao estado anterior.":
+      "Impossible d’enregistrer la modification. La photo a été restaurée dans son état précédent.",
+    "Cull logs": "Journaux de tri",
+    "Easy report": "Rapport simplifié",
+    "No cull logs yet. Run a cull first.": "Aucun journal de tri pour le moment. Lancez d’abord un tri.",
+    "Select a cull run to analyze it.": "Sélectionnez une exécution de tri pour l’analyser.",
+    "Photos checked": "Photos vérifiées",
+    "Keepers": "Photos conservées",
+    "Rejected": "Rejetées",
+    "Why photos were rejected": "Pourquoi des photos ont été rejetées",
+    "Nothing was rejected.": "Rien n’a été rejeté.",
+    "Scenes found": "Scènes trouvées",
+    "AI used": "IA utilisée",
+    "Scene AI: worked": "IA de scène : a fonctionné",
+    "photos classified": "photos classées",
+    "Faces": "Visages",
+    "in": "dans",
+    "photos": "photos",
+    "Full technical log: use the TXT, JSON or CSV export above.": "Journal technique complet : utilisez l’export TXT, JSON ou CSV ci-dessus.",
+    "Search photos...": "Rechercher des photos...",
   },
 };
 

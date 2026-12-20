@@ -15,6 +15,14 @@ type ExportScope =
   | "rated"
   | "all";
 
+// Structured backend warning ({code, path/detail/count}) rendered in
+// the UI language; plain strings from older backends render as-is.
+type ExportWarning =
+  | string
+  | { code: string; path?: string; detail?: string; count?: number };
+
+const MAX_VISIBLE_WARNINGS = 20;
+
 interface ExportModalProps {
   album: AlbumSummary;
   photos: Photo[];
@@ -33,6 +41,43 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onExportComplete,
 }) => {
   const { t } = useI18n();
+  const renderWarning = (warning: ExportWarning): string => {
+    if (typeof warning === "string") return warning;
+    switch (warning.code) {
+      case "xmp_missing_non_target":
+        return t(
+          "XMP não escrito para fotografia fora da seleção (ficheiro em falta): {path}",
+          { path: warning.path ?? "" }
+        );
+      case "xmp_invalid_non_target":
+        return t(
+          "XMP não escrito para fotografia fora da seleção (XMP inválido): {path}",
+          { path: warning.path ?? "" }
+        );
+      case "xmp_unreadable_non_target":
+        return t(
+          "XMP não escrito para fotografia fora da seleção (XMP ilegível): {path}",
+          { path: warning.path ?? "" }
+        );
+      case "xmp_conflict_non_target":
+        return t(
+          "XMP mantido da fotografia selecionada; ignorado conflito fora da seleção: {path}",
+          { path: warning.path ?? "" }
+        );
+      case "xmp_write_failed_non_target":
+        return t(
+          "XMP não escrito para fotografia fora da seleção (falha ao gravar): {path}",
+          { path: warning.path ?? "" }
+        );
+      case "remove_source_failed":
+        return t("Não foi possível remover a origem {path}: {detail}", {
+          path: warning.path ?? "",
+          detail: warning.detail ?? "",
+        });
+      default:
+        return warning.detail ?? warning.path ?? warning.code;
+    }
+  };
   const preferences = loadAppPreferences();
   const [mode, setMode] = useState<"xmp_sidecar" | "copy_selected" | "move_selected">("xmp_sidecar");
   // If the user filtered on the left (status, Pick, stars, scene...),
@@ -73,7 +118,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     xmp_written: number;
     files_transferred: number;
     exported_paths: string[];
-    warnings: string[];
+    warnings: ExportWarning[];
   } | null>(null);
 
   const pickDest = async () => {
@@ -305,11 +350,37 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 {result.files_transferred > 0 &&
                   ` · ${t("{count} ficheiros transferidos", { count: result.files_transferred })}`}
               </div>
-              {result.warnings.length > 0 && (
-                <ul className="list-inside list-disc space-y-1 text-amber-300">
-                  {result.warnings.map((warning) => <li key={warning}>{warning}</li>)}
-                </ul>
-              )}
+              {result.warnings.length > 0 && (() => {
+                const truncated = result.warnings.find(
+                  (w): w is Exclude<ExportWarning, string> =>
+                    typeof w !== "string" && w.code === "warnings_truncated"
+                );
+                const listed = result.warnings.filter((w) => w !== truncated);
+                const visible = listed.slice(0, MAX_VISIBLE_WARNINGS);
+                const moreCount =
+                  listed.length - visible.length + (truncated?.count ?? 0);
+                return (
+                  <div className="max-h-40 overflow-y-auto pr-1">
+                    <ul className="list-inside list-disc space-y-1 text-amber-300">
+                      {visible.map((warning, index) => (
+                        <li
+                          key={`${index}-${
+                            typeof warning === "string"
+                              ? warning
+                              : `${warning.code}-${warning.path ?? ""}`
+                          }`}
+                          className="break-all"
+                        >
+                          {renderWarning(warning)}
+                        </li>
+                      ))}
+                      {moreCount > 0 && (
+                        <li>{t("e mais {count} avisos", { count: moreCount })}</li>
+                      )}
+                    </ul>
+                  </div>
+                );
+              })()}
               {window.cullAPI?.isElectron && result.exported_paths.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button

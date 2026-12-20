@@ -507,6 +507,21 @@ def export_album(album_id: int, req: ExportRequest) -> Dict[str, Any]:
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except FileExistsError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"O ficheiro já existe no destino: {exc.filename or exc}",
+        ) from exc
+    except OSError as exc:
+        # Unwritable destination, disk full, case-insensitive name
+        # collision, etc.: report the real reason instead of a bare
+        # 500 the UI can only show as "Erro 500".
+        reason = exc.strerror or str(exc)
+        where = f" ({exc.filename})" if exc.filename else ""
+        raise HTTPException(
+            status_code=400,
+            detail=f"Não foi possível exportar: {reason}{where}",
+        ) from exc
 
 
 @app.websocket("/ws/albums/{album_id}")

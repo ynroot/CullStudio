@@ -307,3 +307,259 @@ def test_malformed_existing_xmp_is_not_overwritten(tmp_path: Path):
         )
 
     assert sidecar.read_text(encoding="utf-8") == "<not-xml"
+
+
+def test_export_missing_non_target_file_warns_instead_of_blocking(tmp_path: Path):
+    keeper = tmp_path / "keeper.jpg"
+    keeper.write_bytes(b"keeper")
+    missing = tmp_path / "gone.jpg"  # never created
+    res = export_photos(
+        [_make_photo(1, keeper, "selected"), _make_photo(2, missing, "duplicate")],
+        ExportRequest(mode="xmp_sidecar", write_xmp_for_all=True),
+    )
+    assert res["ok"] is True
+    assert res["selected_count"] == 1
+    assert (tmp_path / "keeper.xmp").exists()
+    assert res["warnings"] == [
+        {"code": "xmp_missing_non_target", "path": str(missing)}
+    ]
+
+
+def test_export_corrupt_non_target_xmp_warns_instead_of_blocking(tmp_path: Path):
+    keeper = tmp_path / "keeper.jpg"
+    keeper.write_bytes(b"keeper")
+    other = tmp_path / "other.jpg"
+    other.write_bytes(b"other")
+    (tmp_path / "other.xmp").write_text("<not-xml", encoding="utf-8")
+    res = export_photos(
+        [_make_photo(1, keeper, "selected"), _make_photo(2, other, "duplicate")],
+        ExportRequest(mode="xmp_sidecar", write_xmp_for_all=True),
+    )
+    assert res["ok"] is True
+    assert (tmp_path / "keeper.xmp").exists()
+    assert (tmp_path / "other.xmp").read_text(encoding="utf-8") == "<not-xml"
+    assert res["warnings"] == [
+        {"code": "xmp_invalid_non_target", "path": str(tmp_path / "other.xmp")}
+    ]
+
+
+def test_export_missing_target_file_still_fails(tmp_path: Path):
+    missing = tmp_path / "gone.jpg"
+    with pytest.raises(ValueError, match="não encontrado"):
+        export_photos(
+            [_make_photo(1, missing, "selected")],
+            ExportRequest(mode="xmp_sidecar", write_xmp_for_all=True),
+        )
+
+
+def test_export_endpoint_maps_oserror_to_400_with_reason(tmp_path: Path, monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from app import main as main_module
+
+    keeper = tmp_path / "keeper.jpg"
+    keeper.write_bytes(b"keeper")
+    blocker = tmp_path / "not-a-folder"
+    blocker.write_bytes(b"file")
+    album = SimpleNamespace(folder_path=str(tmp_path))
+    monkeypatch.setattr(main_module.database, "get_album", lambda album_id: album)
+    monkeypatch.setattr(
+        main_module.pipeline, "is_album_pipeline_active", lambda album_id: False
+    )
+    monkeypatch.setattr(
+        main_module.database,
+        "get_album_photos",
+        lambda album_id: [_make_photo(1, keeper, "selected")],
+    )
+    with pytest.raises(HTTPException) as excinfo:
+        main_module.export_album(
+            1,
+            ExportRequest(
+                mode="copy_selected",
+                destination_folder=str(blocker / "dest"),
+                write_xmp_for_all=False,
+            ),
+        )
+    assert excinfo.value.status_code == 400
+    assert "Não foi possível exportar" in excinfo.value.detail
+
+
+def test_export_unreadable_non_target_xmp_warns_instead_of_blocking(tmp_path: Path):
+    # Sidecar path is a directory: reading it raises OSError, which
+    # outside the export scope must warn, not block the keeper.
+    keeper = tmp_path / "keeper.jpg"
+    keeper.write_bytes(b"keeper")
+    other = tmp_path / "other.jpg"
+    other.write_bytes(b"other")
+    (tmp_path / "other.xmp").mkdir()
+    res = export_photos(
+        [_make_photo(1, keeper, "selected"), _make_photo(2, other, "duplicate")],
+        ExportRequest(mode="xmp_sidecar", write_xmp_for_all=True),
+    )
+    assert res["ok"] is True
+    assert (tmp_path / "keeper.xmp").exists()
+    assert res["warnings"] == [
+        {"code": "xmp_unreadable_non_target", "path": str(tmp_path / "other.xmp")}
+    ]
+
+
+def test_export_warnings_capped_with_truncated_summary(tmp_path: Path):
+    keeper = tmp_path / "keeper.jpg"
+    keeper.write_bytes(b"keeper")
+    photos = [_make_photo(1, keeper, "selected")]
+    for i in range(25):
+        photos.append(_make_photo(100 + i, tmp_path / f"gone_{i}.jpg", "duplicate"))
+    res = export_photos(
+        photos,
+        ExportRequest(mode="xmp_sidecar", write_xmp_for_all=True),
+    )
+    assert res["ok"] is True
+    assert len(res["warnings"]) == 21  # 20 warnings + truncated summary
+    assert all(w["code"] == "xmp_missing_non_target" for w in res["warnings"][:20])
+    assert res["warnings"][20] == {"code": "warnings_truncated", "count": 5}
+
+
+def test_export_write_failure_on_non_target_xmp_warns_instead_of_blocking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # Build phase succeeds for both sidecars; the non-target one then
+    # fails at WRITE time (read-only folder/file). Export must still
+    # succeed, warn (structured), and leave the non-target sidecar
+    # untouched while the keeper sidecar is written.
+    keeper = tmp_path / "keeper.jpg"
+    keeper.write_bytes(b"keeper")
+    other = tmp_path / "other.jpg"
+    other.write_bytes(b"other")
+    other_sidecar = tmp_path / "other.xmp"
+    original_atomic_write = None
+    from app import xmp_exporter as exporter_module
+
+    original_atomic_write = exporter_module._atomic_write
+
+    def fail_on_other(path: Path, content: bytes):
+        if path == other_sidecar:
+            raise PermissionError("simulated read-only sidecar")
+        return original_atomic_write(path, content)
+
+    monkeypatch.setattr("app.xmp_exporter._atomic_write", fail_on_other)
+    res = export_photos(
+        [_make_photo(1, keeper, "selected"), _make_photo(2, other, "duplicate")],
+        ExportRequest(mode="xmp_sidecar", write_xmp_for_all=True),
+    )
+    assert res["ok"] is True
+    assert res["selected_count"] == 1
+    assert res["xmp_written"] == 1  # keeper only; skipped one not counted
+    assert (tmp_path / "keeper.xmp").exists()
+    assert not other_sidecar.exists()
+    assert len(res["warnings"]) == 1
+    assert res["warnings"][0]["code"] == "xmp_write_failed_non_target"
+    assert res["warnings"][0]["path"] == str(other_sidecar)
+
+
+def test_export_write_failure_on_target_xmp_still_fails_and_rolls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    keeper = tmp_path / "keeper.jpg"
+    keeper.write_bytes(b"keeper")
+    other = tmp_path / "other.jpg"
+    other.write_bytes(b"other")
+    from app import xmp_exporter as exporter_module
+
+    original_atomic_write = exporter_module._atomic_write
+
+    def fail_on_keeper(path: Path, content: bytes):
+        if path == tmp_path / "keeper.xmp":
+            raise PermissionError("simulated read-only keeper sidecar")
+        return original_atomic_write(path, content)
+
+    monkeypatch.setattr("app.xmp_exporter._atomic_write", fail_on_keeper)
+    with pytest.raises(PermissionError, match="read-only keeper"):
+        export_photos(
+            [_make_photo(1, keeper, "selected"), _make_photo(2, other, "duplicate")],
+            ExportRequest(mode="xmp_sidecar", write_xmp_for_all=True),
+        )
+    assert not (tmp_path / "keeper.xmp").exists()
+
+
+def test_export_shared_sidecar_write_failure_treated_as_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # Keeper IMG.jpg is the only target (custom_ids); IMG.png outside
+    # the scope resolves to the same sidecar with identical content.
+    # Shared target+non-target = target: a write failure must fail
+    # the export, never warn-and-skip the keeper's sidecar.
+    keeper = tmp_path / "IMG.jpg"
+    keeper.write_bytes(b"keeper")
+    other = tmp_path / "IMG.png"
+    other.write_bytes(b"other")
+    from app import xmp_exporter as exporter_module
+
+    original_atomic_write = exporter_module._atomic_write
+
+    def fail_on_shared(path: Path, content: bytes):
+        if path == tmp_path / "IMG.xmp":
+            raise PermissionError("simulated read-only shared sidecar")
+        return original_atomic_write(path, content)
+
+    monkeypatch.setattr("app.xmp_exporter._atomic_write", fail_on_shared)
+    with pytest.raises(PermissionError, match="read-only shared"):
+        export_photos(
+            [_make_photo(1, keeper, "selected"), _make_photo(2, other, "selected")],
+            ExportRequest(
+                mode="xmp_sidecar",
+                filter_scope="custom_ids",
+                photo_ids=[1],
+                write_xmp_for_all=True,
+            ),
+        )
+    assert not (tmp_path / "IMG.xmp").exists()
+
+
+def test_sidecar_key_casefolds_only_on_case_insensitive_platforms(tmp_path: Path):
+    from app.xmp_exporter import _sidecar_key
+
+    upper = tmp_path / "IMG_1.xmp"
+    lower = tmp_path / "img_1.xmp"
+    # macOS/Windows: same file, must share a key.
+    assert _sidecar_key(upper, platform="darwin") == _sidecar_key(lower, platform="darwin")
+    assert _sidecar_key(upper, platform="win32") == _sidecar_key(lower, platform="win32")
+    # Linux: genuinely different files, must never merge.
+    assert _sidecar_key(upper, platform="linux") != _sidecar_key(lower, platform="linux")
+
+
+def test_sidecar_key_resolves_symlinked_folders(tmp_path: Path):
+    from app.xmp_exporter import _sidecar_key
+
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks unavailable")
+    assert _sidecar_key(link / "IMG_1.xmp", platform="linux") == _sidecar_key(
+        real / "IMG_1.xmp", platform="linux"
+    )
+
+
+def test_export_case_variant_shared_sidecar_conflicts_on_darwin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # IMG_1.jpg (pick, rating 5) and img_1.JPG (duplicate, rating 2)
+    # are distinct files on this Linux test FS, but on macOS both
+    # map to the same sidecar file. Simulated darwin keying must
+    # detect the conflict instead of silently overwriting.
+    keeper = tmp_path / "IMG_1.jpg"
+    keeper.write_bytes(b"keeper")
+    other = tmp_path / "img_1.JPG"
+    other.write_bytes(b"other")
+    monkeypatch.setattr("app.xmp_exporter.sys.platform", "darwin")
+    with pytest.raises(ValueError, match="mesmo XMP"):
+        export_photos(
+            [_make_photo(1, keeper, "selected"), _make_photo(2, other, "duplicate")],
+            ExportRequest(mode="xmp_sidecar", filter_scope="all", write_xmp_for_all=True),
+        )
+    assert not (tmp_path / "IMG_1.xmp").exists()
+    assert not (tmp_path / "img_1.xmp").exists()

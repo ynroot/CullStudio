@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Cpu,
@@ -54,6 +54,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionAlbumId, setActionAlbumId] = useState<number | null>(null);
   const [showLogs, setShowLogs] = useState(false);
+  const [albumToDelete, setAlbumToDelete] = useState<AlbumSummary | null>(null);
+  const [deletingAlbumId, setDeletingAlbumId] = useState<number | null>(null);
+  const deletingRef = useRef(false);
+
+  useEffect(() => {
+    if (!albumToDelete) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      // While the delete is in flight the dialog must stay put:
+      // closing it would hide the outcome (and any error).
+      if (e.key === "Escape" && !deletingRef.current) setAlbumToDelete(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [albumToDelete]);
 
   const handleWarmup = async () => {
     setWarming(true);
@@ -99,13 +113,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   const handleDeleteAlbum = async (albumId: number) => {
+    if (deletingRef.current) return; // re-entry guard (double click / Enter)
+    deletingRef.current = true;
+    setDeletingAlbumId(albumId);
     setActionAlbumId(albumId);
     setActionError(null);
     try {
       await onDeleteAlbum(albumId);
+      setAlbumToDelete(null);
     } catch (err) {
       setActionError(err instanceof Error ? t(err.message) : t("Não foi possível apagar o álbum."));
     } finally {
+      deletingRef.current = false;
+      setDeletingAlbumId(null);
       setActionAlbumId(null);
     }
   };
@@ -272,7 +292,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              void handleDeleteAlbum(alb.id);
+                              setActionError(null);
+                              setAlbumToDelete(alb);
                             }}
                             disabled={actionAlbumId === alb.id}
                             className="p-1.5 rounded-lg text-zinc-600 hover:text-rose-400 hover:bg-rose-500/10 transition"
@@ -352,6 +373,55 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           )}
         </section>
+      {albumToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onClick={() => {
+            if (!deletingRef.current) setAlbumToDelete(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-album-title"
+            className="w-full max-w-md rounded-2xl border border-zinc-700 bg-[#141720] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="delete-album-title" className="text-base font-semibold text-zinc-100">
+              {t("Apagar o álbum \u201c{name}\u201d?", { name: albumToDelete.name })}
+            </h2>
+            <p className="mt-3 text-sm leading-6 text-zinc-300">
+              {t(
+                "Serão apagados o álbum, as classificações e a análise de {count} fotografias. Os ficheiros originais permanecem no disco e não são alterados.",
+                { count: albumToDelete.total_photos }
+              )}
+            </p>
+            {actionError && (
+              <p role="alert" className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                {actionError}
+              </p>
+            )}
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setAlbumToDelete(null)}
+                disabled={deletingAlbumId === albumToDelete.id}
+                className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
+              >
+                {t("Cancelar")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteAlbum(albumToDelete.id)}
+                disabled={deletingAlbumId === albumToDelete.id}
+                className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+              >
+                {deletingAlbumId === albumToDelete.id ? t("A apagar...") : t("Apagar álbum")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       </main>
     </div>
   );

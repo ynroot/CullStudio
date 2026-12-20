@@ -460,3 +460,70 @@ def test_cluster_duplicates_finds_tilted_copy_far_apart():
     ]
     stacks = cluster_duplicates(photos, similarity_threshold=0.86, time_window_sec=12.0)
     assert len(stacks) == 1
+
+
+def test_cluster_duplicates_mixed_embedding_dimensions_do_not_crash():
+    # CLIP unavailable early (384-dim fallback), loaded later (512-dim):
+    # one album can legitimately contain both. Distant-duplicate
+    # merging must cluster within each dimension and compare across
+    # dimensions by dHash only, never stack mixed shapes.
+    fallback = _unit_vec(21, dim=384)
+    clip_base = _unit_vec(22, dim=512)
+    clip_near = clip_base + 0.29 * _unit_vec(23, dim=512)
+    clip_near = (clip_near / np.linalg.norm(clip_near)).astype(np.float32)
+    photos = [
+        {"id": 1, "file_name": "A.jpg", "captured_ts": 100.0, "embedding": fallback, "dhash_int": "0123456789abcdef"},
+        # Exact structural copy of A, but analyzed after CLIP loaded.
+        {"id": 2, "file_name": "A_copy.jpg", "captured_ts": 100000.0, "embedding": _unit_vec(24, dim=512), "dhash_int": "0123456789abcdef"},
+        {"id": 3, "file_name": "B.jpg", "captured_ts": 200000.0, "embedding": clip_base, "dhash_int": "0123456700000000"},
+        {"id": 4, "file_name": "B_tilted.jpg", "captured_ts": 300000.0, "embedding": clip_near, "dhash_int": "012345670000000f"},
+        {"id": 5, "file_name": "C.jpg", "captured_ts": 400000.0, "embedding": _unit_vec(25, dim=384), "dhash_int": "fedcba9876543210"},
+    ]
+    stacks = cluster_duplicates(photos, similarity_threshold=0.86, time_window_sec=12.0)
+    by_first = {s[0]["id"]: [p["id"] for p in s] for s in stacks}
+    assert by_first[1] == [1, 2]  # cross-dimension, identical dHash
+    assert by_first[3] == [3, 4]  # same-dimension near duplicate
+    assert by_first[5] == [5]
+    assert len(stacks) == 3
+
+
+def _with_cosine(base: np.ndarray, seed: int, cos_target: float) -> np.ndarray:
+    """Unit vector at an exact cosine to base (orthogonal component)."""
+    other = _unit_vec(seed, dim=base.size)
+    ortho = other - float(np.dot(other, base)) * base
+    ortho = ortho / np.linalg.norm(ortho)
+    vec = cos_target * base + float(np.sqrt(1.0 - cos_target**2)) * ortho
+    return vec.astype(np.float32)
+
+
+def test_cluster_duplicates_same_shape_dhash_strong_below_cos_guard():
+    # Same-shape pair failing the cos >= 0.94 guard (cos 0.93) but with
+    # near-identical structure (dHash 1 bit apart, sim ~0.984) and
+    # blended ~0.94: must merge like a cross-shape pair would, instead
+    # of being skipped by both passes. Threshold 0.90 keeps the burst
+    # pass (bar 0.96) from merging them first, isolating the distant
+    # rescue band.
+    base = _unit_vec(31, dim=512)
+    copy = _with_cosine(base, 32, 0.93)
+    photos = [
+        {"id": 1, "file_name": "A.jpg", "captured_ts": 100.0, "embedding": base, "dhash_int": "0123456789abcdef"},
+        {"id": 2, "file_name": "A_copy.jpg", "captured_ts": 100000.0, "embedding": copy, "dhash_int": "0123456789abcdee"},
+    ]
+    stacks = cluster_duplicates(photos, similarity_threshold=0.90, time_window_sec=12.0)
+    assert len(stacks) == 1
+    assert [p["id"] for p in stacks[0]] == [1, 2]
+
+
+def test_cluster_duplicates_malformed_embeddings_use_dhash_only():
+    # 0-d / 2-d / empty embeddings are not eligible shapes: they must
+    # not crash similarity or be skipped as "same shape handled";
+    # dHash comparison decides.
+    photos = [
+        {"id": 1, "file_name": "A.jpg", "captured_ts": 100.0, "embedding": np.zeros((2, 2), dtype=np.float32), "dhash_int": "0123456789abcdef"},
+        {"id": 2, "file_name": "A_copy.jpg", "captured_ts": 100000.0, "embedding": np.array(1.0, dtype=np.float32), "dhash_int": "0123456789abcdee"},
+        {"id": 3, "file_name": "B.jpg", "captured_ts": 200000.0, "embedding": np.array([], dtype=np.float32), "dhash_int": "fedcba9876543210"},
+    ]
+    stacks = cluster_duplicates(photos, similarity_threshold=0.86, time_window_sec=12.0)
+    by_first = {s[0]["id"]: [p["id"] for p in s] for s in stacks}
+    assert by_first[1] == [1, 2]
+    assert by_first[3] == [3]

@@ -38,14 +38,14 @@ class CreateAlbumRequest(BaseModel):
     name: Optional[str] = None
     folder_path: str
     include_subfolders: bool = True
-    selected_files: Optional[List[str]] = Field(None, max_length=20000)
+    selected_files: Optional[List[str]] = Field(None, max_length=200000)
     settings: CullingSettings = Field(default_factory=CullingSettings)
 
 
 class InspectFolderRequest(BaseModel):
     folder_path: str
     include_subfolders: bool = True
-    selected_files: Optional[List[str]] = Field(None, max_length=20000)
+    selected_files: Optional[List[str]] = Field(None, max_length=200000)
 
 
 class InspectFolderResponse(BaseModel):
@@ -170,7 +170,9 @@ class AlbumSummary(BaseModel):
 
 
 class BatchUpdatePhotosRequest(BaseModel):
-    photo_ids: List[int] = Field(max_length=20000)
+    # Same 200k ceiling as export: a filtered selection on a large
+    # album can legitimately exceed 20k photos.
+    photo_ids: List[int] = Field(max_length=200000)
     rating: Optional[int] = Field(None, ge=0, le=5)
     color_label: Optional[ColorLabel] = None
     user_flag: Optional[UserFlag] = None
@@ -178,7 +180,7 @@ class BatchUpdatePhotosRequest(BaseModel):
 
 
 class RemoveAlbumPhotosRequest(BaseModel):
-    photo_ids: List[int] = Field(min_length=1, max_length=20000)
+    photo_ids: List[int] = Field(min_length=1, max_length=200000)
     send_to_trash: bool = False
 
 
