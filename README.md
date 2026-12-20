@@ -6,6 +6,8 @@ It combines an Electron desktop shell, a React interface, and a local FastAPI/Py
 
 **Current version:** `1.0.2` (keep this in sync with the root `package.json` version).
 
+> Free for personal, non-commercial use. Commercial use requires a paid license — see [License](#license). Evaluation/testing is free.
+
 ## Features
 
 ### Cull faster
@@ -227,3 +229,17 @@ git push origin v1.0.1
 Replace `v1.0.1` with the version in `package.json`, prefixed with `v`. The tag must point to the commit containing the updated package files and README version. GitHub Actions then builds and publishes the installers; the local `release/` folder is not committed to Git.
 
 - Use the native macOS menu for About, Preferences, and manual update checks. Preferences persist local defaults for culling, workflow, privacy, language, and reopening the last album.
+
+## License
+
+CullStudio is source-available under the [Business Source License 1.1](LICENSE) (BUSL-1.1).
+
+- **Free** for personal, non-commercial use.
+- **Commercial use requires a paid commercial license** from Yannick José Lima Nascimento — including paid photography work, business use, offering CullStudio or a derivative as a product or service, or incorporating it into a commercial product or service.
+- Four years after a version is first publicly distributed, that version becomes available under AGPL-3.0-or-later.
+
+Evaluation and testing are free. Offering CullStudio, a derivative, or a substitute culling product/service to third parties requires a commercial license whether or not you charge a fee.
+
+For a commercial license, contact the licensor at [ynroot@outlook.com](mailto:ynroot@outlook.com) with your name/company, number of users, intended use, and duration.
+
+Third-party components and AI models bundled with or downloaded by CullStudio remain under their own licenses; see [NOTICE](NOTICE).

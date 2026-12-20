@@ -1,0 +1,12 @@
+CullStudio
+Copyright (c) 2026 Yannick José Lima Nascimento
+
+CullStudio itself is licensed under the Business Source License 1.1;
+see the LICENSE file.
+
+Third-party components, libraries, and AI models bundled with,
+downloaded by, or used by CullStudio (including Electron/Chromium,
+React, FastAPI, PyTorch, MediaPipe, OpenCV, and the CLIP and face
+landmarker models) are not covered by the CullStudio license. They
+remain under their own respective licenses, and their copyright and
+license notices must be preserved as those licenses require.
