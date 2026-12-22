@@ -39,6 +39,15 @@ def main() -> None:
         "uvicorn",
     ):
         command.extend(["--collect-all", package])
+    if sys.platform == "win32":
+        # Windows packaged torch._dynamo import crashes (NameError);
+        # Mac packaged passes without the stub, keep it untouched.
+        command.extend(
+            [
+                "--runtime-hook",
+                str(BACKEND_DIR / "hooks" / "rthook_no_torch_dynamo.py"),
+            ]
+        )
     command.extend(
         [
             "--collect-submodules",
