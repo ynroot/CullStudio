@@ -5,7 +5,7 @@ import { ImportModal } from "./components/ImportModal";
 import { Workspace } from "./components/Workspace";
 import { I18nProvider } from "./i18n";
 import { AIHealth, AlbumSummary, CullingSettings } from "./types/cull";
-import { loadAppPreferences, PreferencesModal } from "./components/PreferencesModal";
+import { applyAppTheme, loadAppPreferences, PreferencesModal } from "./components/PreferencesModal";
 
 interface ImportSelection {
   folderPath?: string;
@@ -50,6 +50,7 @@ const AppContent: React.FC = () => {
     }
   }, []);
 
+  useEffect(() => { applyAppTheme(preferences.theme); }, [preferences.theme]);
   useEffect(() => {
     refreshHome();
     const id = window.setInterval(() => {

@@ -10,7 +10,18 @@ import {
   SessionProfile,
 } from "../types/cull";
 
+export type AppTheme = "default" | "grape-soda" | "peacock" | "steel-sky" | "deep-ocean" | "cherry-cola";
+export const APP_THEMES: { id: AppTheme; label: string; colors: string[] }[] = [
+  { id: "default", label: "Default", colors: ["#10b981", "#0d0f14", "#171b26"] },
+  { id: "grape-soda", label: "Grape Soda", colors: ["#F3E8FF", "#C084FC", "#9333EA", "#6B21A8", "#2E1065"] },
+  { id: "peacock", label: "Peacock", colors: ["#0B3D2E", "#0F7B6C", "#1C9BB8", "#3E5FD9", "#2A1E7A"] },
+  { id: "steel-sky", label: "Steel Sky", colors: ["#F1F5F9", "#CBD5E1", "#94A3B8", "#475569", "#0F172A"] },
+  { id: "deep-ocean", label: "Deep Ocean", colors: ["#E0F7FF", "#7FD4F5", "#2A8FD8", "#1446A0", "#0A1A4A"] },
+  { id: "cherry-cola", label: "Cherry Cola", colors: ["#FFE4E1", "#F28B82", "#C0262E", "#6E0F1A", "#2A0A0D"] },
+];
+export function applyAppTheme(theme: AppTheme) { document.documentElement.dataset.theme = theme; }
 export interface AppPreferences {
+  theme: AppTheme;
   language: "system" | "pt" | "en" | "fr";
   reopenLastAlbum: boolean;
   includeSubfolders: boolean;
@@ -25,6 +36,7 @@ export interface AppPreferences {
 const STORAGE_KEY = "cullstudio.app-preferences.v1";
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
+  theme: "default",
   language: "system",
   reopenLastAlbum: false,
   includeSubfolders: true,
@@ -44,6 +56,7 @@ export function loadAppPreferences(): AppPreferences {
     return {
       ...DEFAULT_PREFERENCES,
       ...parsed,
+      theme: APP_THEMES.some((t) => t.id === parsed.theme) ? (parsed.theme as AppTheme) : "default",
       defaultCulling: {
         ...DEFAULT_SETTINGS,
         ...(parsed.defaultCulling ?? {}),
@@ -98,6 +111,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ onClose, onS
 
   const reset = () => {
     setPreferences({ ...DEFAULT_PREFERENCES, language: "system" });
+    applyAppTheme("default");
   };
 
   return (
@@ -108,7 +122,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ onClose, onS
             <MonitorCog className="h-5 w-5 text-emerald-400" />
             <h2 className="text-base font-semibold text-zinc-100">{t("Preferências")}</h2>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white">
+          <button onClick={() => { applyAppTheme(loadAppPreferences().theme); onClose(); }} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -116,6 +130,19 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ onClose, onS
         <div className="space-y-6 overflow-y-auto p-6 text-sm">
           <section>
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">{t("Geral")}</h3>
+            <div className="mb-4">
+              <div className="mb-2 text-xs text-zinc-400">{t("Tema")}</div>
+              <div className="grid grid-cols-3 gap-2">
+                {APP_THEMES.map((theme) => (
+                  <button key={theme.id} type="button" aria-pressed={preferences.theme === theme.id}
+                    onClick={() => { setPreferences((c) => ({ ...c, theme: theme.id })); applyAppTheme(theme.id); }}
+                    className={`rounded-xl border p-2 text-left ${preferences.theme === theme.id ? "border-emerald-500 bg-emerald-500/10" : "border-zinc-800 bg-zinc-900/60"}`}>
+                    <span className="mb-1 flex gap-1">{theme.colors.map((c) => <span key={c} className="h-4 flex-1 rounded" style={{ background: c }} />)}</span>
+                    <span className="text-xs text-zinc-200">{theme.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1">
                 <span className="text-xs text-zinc-300">{t("Idioma")}</span>
@@ -306,7 +333,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ onClose, onS
             {t("Restaurar padrões")}
           </button>
           <div className="flex gap-2">
-            <button onClick={onClose} className="rounded-xl px-4 py-2 text-xs text-zinc-400 hover:text-zinc-200">
+            <button onClick={() => { applyAppTheme(loadAppPreferences().theme); onClose(); }} className="rounded-xl px-4 py-2 text-xs text-zinc-400 hover:text-zinc-200">
               {t("Cancelar")}
             </button>
             <button onClick={handleSave} className="rounded-xl bg-emerald-500 px-5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400">
