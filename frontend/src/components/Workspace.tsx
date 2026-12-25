@@ -436,7 +436,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     (
       photoId: number,
       patch: PhotoPatch
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       const previous = photos.find((p) => p.id === photoId);
       const patchKeys = Object.keys(patch) as Array<keyof PhotoPatch>;
       // Seed the confirmed base from the loaded photo the first time
