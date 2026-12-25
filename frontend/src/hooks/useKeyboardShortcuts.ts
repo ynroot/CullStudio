@@ -12,6 +12,9 @@ interface ShortcutHandlers {
   onToggleCompare: () => void;
   onToggleEyeZoom: () => void;
   onToggleStackExpand: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  onToggleAutoAdvance: () => void;
 }
 
 export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
@@ -29,9 +32,21 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
       ) {
         return;
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) handlers.onRedo();
+        else handlers.onUndo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handlers.onRedo();
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       const k = e.key.toLowerCase();
+      if (e.repeat && (k === "p" || k === "x" || k === "u" || (k >= "0" && k <= "9"))) return;
 
       if (e.key === "ArrowRight" || e.key === "ArrowDown") {
         e.preventDefault();
@@ -80,6 +95,9 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
       } else if (k === "z") {
         e.preventDefault();
         handlers.onToggleEyeZoom();
+      } else if (k === "a") {
+        e.preventDefault();
+        handlers.onToggleAutoAdvance();
       } else if (k === "s") {
         e.preventDefault();
         handlers.onToggleStackExpand();
