@@ -29,7 +29,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
 
   return (
     <div className="h-24 shrink-0 border-t border-zinc-800/90 bg-[#0e1118] px-3 py-2 flex items-center gap-2 overflow-x-auto">
-      {photos.map((p) => {
+      {photos.slice(Math.max(0, photos.findIndex((x) => x.id === selectedId) - 30), Math.max(0, photos.findIndex((x) => x.id === selectedId) - 30) + 61).map((p) => {
         const active = p.id === selectedId;
         const meta = STATUS_META[p.ai_status] || STATUS_META.pending;
         const src = resolveMediaUrl(p.thumb_url || p.preview_url, apiBase);
