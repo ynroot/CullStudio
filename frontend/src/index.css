@@ -81,3 +81,21 @@ svg.lucide {
 .no-drag {
   -webkit-app-region: no-drag;
 }
+
+/* Themes: default keeps the original emerald look. Others remap the
+   accent + surfaces from the chosen gradient palette. */
+:root[data-theme="grape-soda"]{--color-accent:#9333EA;--color-accent-text:#C084FC;--color-base:#2E1065;--color-panel:#3b1478;--color-raised:#4c1d95;accent-color:#9333EA}
+:root[data-theme="peacock"]{--color-accent:#1C9BB8;--color-accent-text:#7FD4F5;--color-base:#0B3D2E;--color-panel:#0e4a3a;--color-raised:#2A1E7A;accent-color:#1C9BB8}
+:root[data-theme="steel-sky"]{--color-accent:#94A3B8;--color-accent-text:#CBD5E1;--color-base:#0F172A;--color-panel:#1e293b;--color-raised:#475569;accent-color:#94A3B8}
+:root[data-theme="deep-ocean"]{--color-accent:#2A8FD8;--color-accent-text:#7FD4F5;--color-base:#0A1A4A;--color-panel:#10245e;--color-raised:#1446A0;accent-color:#2A8FD8}
+:root[data-theme="cherry-cola"]{--color-accent:#C0262E;--color-accent-text:#F28B82;--color-base:#2A0A0D;--color-panel:#3d0d12;--color-raised:#6E0F1A;accent-color:#C0262E}
+:root[data-theme]:not([data-theme="default"]) body{background:var(--color-base)}
+:root[data-theme]:not([data-theme="default"]) .text-emerald-300,:root[data-theme]:not([data-theme="default"]) .text-emerald-400,:root[data-theme]:not([data-theme="default"]) .text-emerald-500{color:var(--color-accent-text)!important}
+:root[data-theme]:not([data-theme="default"]) .bg-emerald-500{background-color:var(--color-accent)!important}
+:root[data-theme]:not([data-theme="default"]) .border-emerald-500{border-color:var(--color-accent)!important}
+:root[data-theme]:not([data-theme="default"]) :focus-visible{outline-color:var(--color-accent)}
+
+:root[data-theme]:not([data-theme="default"]) .bg-emerald-500\/10{background-color:color-mix(in srgb,var(--color-accent) 18%,transparent)!important}
+:root[data-theme]:not([data-theme="default"]) .hover\:bg-emerald-400:hover{background-color:var(--color-accent-text)!important}
+:root[data-theme]:not([data-theme="default"]) [class*="bg-[#141720]"],:root[data-theme]:not([data-theme="default"]) [class*="bg-[#11141c]"]{background-color:var(--color-panel)!important}
+:root[data-theme]:not([data-theme="default"]) [class*="bg-[#0d0f14]"]{background-color:var(--color-base)!important}

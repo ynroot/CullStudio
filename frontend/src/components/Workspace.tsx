@@ -41,6 +41,9 @@ const DEFAULT_FILTERS: FilterState = {
   colorFilter: "all",
   categoryFilter: "all",
   lensFilter: "all",
+  cameraFilter: "all",
+  isoFilter: "all",
+  focalFilter: "all",
   onlyWithFaces: false,
   searchQuery: "",
   sortBy: "capture",
@@ -89,6 +92,12 @@ function filterPhotos(photos: Photo[], filters: FilterState): Photo[] {
       return false;
     }
     if (filters.lensFilter !== "all" && p.lens_model !== filters.lensFilter) return false;
+    if (filters.cameraFilter !== "all" && p.camera_model !== filters.cameraFilter) return false;
+    if (filters.isoFilter === "high" && !(p.iso && p.iso >= 6400)) return false;
+    if (filters.isoFilter === "low" && !(p.iso && p.iso <= 800)) return false;
+    if (filters.focalFilter === "wide" && !(p.focal_length && p.focal_length < 35)) return false;
+    if (filters.focalFilter === "normal" && !(p.focal_length && p.focal_length >= 35 && p.focal_length < 85)) return false;
+    if (filters.focalFilter === "tele" && !(p.focal_length && p.focal_length >= 85)) return false;
     if (filters.onlyWithFaces && p.face_count === 0) return false;
     if (q && !p.file_name.toLowerCase().includes(q)) return false;
     return true;
@@ -197,6 +206,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
   const filteredPhotosRef = useRef<Photo[]>([]);
+  const displayPhotosRef = useRef<Photo[]>([]);
   const compareSelectionIdsRef = useRef<number[]>([]);
   compareSelectionIdsRef.current = compareSelectionIds;
   // Previous filtered list + filters, so when the selected photo
@@ -380,7 +390,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     filters.ratingFilter > 0 ||
     filters.colorFilter !== "all" ||
     filters.categoryFilter !== "all" ||
-    filters.lensFilter !== "all" ||
+    filters.lensFilter !== "all" || filters.cameraFilter !== "all" || filters.isoFilter !== "all" || filters.focalFilter !== "all" ||
     filters.onlyWithFaces ||
     filters.searchQuery.trim() !== "";
 
@@ -574,7 +584,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     const entry = undoStack.current.pop();
     if (!entry) return;
     redoStack.current.push(entry);
-    if (filteredPhotosRef.current.some((ph) => ph.id === entry.photoId)) {
+    if (displayPhotosRef.current.some((ph) => ph.id === entry.photoId)) {
       setSelectedId(entry.photoId);
     }
     setOperationMessage(t("Desfeito."));
@@ -585,7 +595,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     const entry = redoStack.current.pop();
     if (!entry) return;
     undoStack.current.push(entry);
-    if (filteredPhotosRef.current.some((ph) => ph.id === entry.photoId)) {
+    if (displayPhotosRef.current.some((ph) => ph.id === entry.photoId)) {
       setSelectedId(entry.photoId);
     }
     setOperationMessage(t("Refeito."));
@@ -692,17 +702,36 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     setViewMode("compare");
   }, [compareSelectionIds]);
 
+  const displayPhotos = useMemo(() => {
+    if (!collapseStacks) return filteredPhotos;
+    const seen = new Set<number>(); const rep = new Map<number, (typeof filteredPhotos)[number]>();
+    for (const p of filteredPhotos) if (p.stack_id && p.stack_size > 1) { const c = rep.get(p.stack_id); if (!c || (p.is_stack_key && !c.is_stack_key) || p.overall_score > c.overall_score) rep.set(p.stack_id, p); }
+    const list: typeof filteredPhotos = [];
+    for (const p of filteredPhotos) {
+      if (p.stack_id && p.stack_size > 1 && !expandedStacks.has(p.stack_id)) { if (seen.has(p.stack_id)) continue; seen.add(p.stack_id); list.push(rep.get(p.stack_id) || p); }
+      else list.push(p);
+    }
+    return list;
+  }, [filteredPhotos, collapseStacks, expandedStacks]);
+
+  displayPhotosRef.current = displayPhotos;
   const navigate = useCallback(
     (delta: number) => {
-      if (filteredPhotos.length === 0) return;
-      const curIdx = filteredPhotos.findIndex((p) => p.id === activePhoto?.id);
-      const nextIdx =
-        curIdx === -1
-          ? 0
-          : Math.max(0, Math.min(filteredPhotos.length - 1, curIdx + delta));
-      setSelectedId(filteredPhotos[nextIdx].id);
+      if (displayPhotos.length === 0) return;
+      let curIdx = displayPhotos.findIndex((p) => p.id === activePhoto?.id);
+      if (curIdx === -1) {
+        const allIdx = filteredPhotos.findIndex((p) => p.id === activePhoto?.id);
+        const pos = new Map(filteredPhotos.map((p, i) => [p.id, i]));
+        curIdx = displayPhotos.findIndex((p) => (pos.get(p.id) ?? -1) >= allIdx);
+        if (curIdx === -1) curIdx = displayPhotos.length - 1;
+        if (delta < 0) curIdx = Math.max(0, curIdx - 1);
+        setSelectedId(displayPhotos[curIdx].id);
+        return;
+      }
+      const nextIdx = Math.max(0, Math.min(displayPhotos.length - 1, curIdx + delta));
+      setSelectedId(displayPhotos[nextIdx].id);
     },
-    [filteredPhotos, activePhoto?.id]
+    [displayPhotos, filteredPhotos, activePhoto?.id]
   );
 
   const openLoupeForPhoto = useCallback((photoId: number) => {
@@ -734,6 +763,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
       removePhotoIds === null &&
       !patchFlushing,
     onNavigate: navigate,
+    onNavigateVertical: (direction) => {
+      if (viewMode !== "grid") { navigate(direction); return; }
+      const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-photo-id]"));
+      const firstTop = cards[0]?.offsetTop ?? 0;
+      const columns = Math.max(1, cards.filter((c) => c.offsetTop === firstTop).length);
+      navigate(direction * columns);
+    },
     onSetRating: (r) => {
       if (activePhoto) {
         updatePhotoPatch(activePhoto.id, { rating: r });
@@ -1002,7 +1038,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
           )}
 
           <Filmstrip
-            photos={filteredPhotos}
+            photos={displayPhotos}
             apiBase={apiBase}
             selectedId={activePhoto?.id ?? null}
             onSelect={setSelectedId}

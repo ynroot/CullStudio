@@ -91,6 +91,8 @@ const PhotoCard = React.memo<PhotoCardProps>(
 
     return (
           <div
+            data-photo-id={photo.id}
+            ref={(el) => { if (el && !isSelected) delete el.dataset.scrolledFor; if (el && isSelected && el.dataset.scrolledFor !== String(photo.id)) { el.dataset.scrolledFor = String(photo.id); el.scrollIntoView({ block: "nearest" }); } }}
             onClick={() => onSelectPhoto(photo.id)}
             onDoubleClick={() => onDoubleClickPhoto(photo.id)}
           style={{
@@ -101,7 +103,7 @@ const PhotoCard = React.memo<PhotoCardProps>(
           }}
             className={`group relative overflow-hidden rounded-md bg-[#141822] transition cursor-pointer select-none ${
               isSelected
-                ? "ring-2 ring-inset ring-emerald-400"
+                ? "ring-4 ring-inset ring-emerald-300 shadow-[0_0_0_2px_rgba(16,185,129,0.9)]"
                 : isCompareSelected
                 ? "ring-2 ring-inset ring-sky-400"
                 : photo.user_flag === "reject"
