@@ -4,6 +4,9 @@ import multiprocessing
 import os
 import sys
 
+os.environ["TORCH_COMPILE_DISABLE"] = "1"
+os.environ["TORCHDYNAMO_DISABLE"] = "1"
+
 import uvicorn
 
 from app.main import app
