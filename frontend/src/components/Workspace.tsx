@@ -706,23 +706,20 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
 
   const navigate = useCallback(
     (delta: number) => {
-      const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-photo-id]"));
-      if (cards.length > 0) {
-        const ids = cards.map((c) => Number(c.dataset.photoId));
-        const cur = ids.indexOf(activePhoto?.id ?? -1);
-        const next = cur === -1 ? 0 : Math.max(0, Math.min(ids.length - 1, cur + delta));
-        setSelectedId(ids[next]);
+      if (displayPhotos.length === 0) return;
+      let curIdx = displayPhotos.findIndex((p) => p.id === activePhoto?.id);
+      if (curIdx === -1) {
+        const allIdx = filteredPhotos.findIndex((p) => p.id === activePhoto?.id);
+        curIdx = displayPhotos.findIndex((p) => filteredPhotos.indexOf(p) >= allIdx);
+        if (curIdx === -1) curIdx = displayPhotos.length - 1;
+        if (delta < 0) curIdx = Math.max(0, curIdx - 1);
+        setSelectedId(displayPhotos[curIdx].id);
         return;
       }
-      if (filteredPhotos.length === 0) return;
-      const curIdx = filteredPhotos.findIndex((p) => p.id === activePhoto?.id);
-      const nextIdx =
-        curIdx === -1
-          ? 0
-          : Math.max(0, Math.min(filteredPhotos.length - 1, curIdx + delta));
-      setSelectedId(filteredPhotos[nextIdx].id);
+      const nextIdx = Math.max(0, Math.min(displayPhotos.length - 1, curIdx + delta));
+      setSelectedId(displayPhotos[nextIdx].id);
     },
-    [filteredPhotos, activePhoto?.id]
+    [displayPhotos, filteredPhotos, activePhoto?.id]
   );
 
   const openLoupeForPhoto = useCallback((photoId: number) => {
