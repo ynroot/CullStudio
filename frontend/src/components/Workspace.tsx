@@ -121,6 +121,12 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
   const [expandedStacks, setExpandedStacks] = useState<Set<number>>(new Set());
   const [thumbSize, setThumbSize] = useState(215);
   const [eyeZoomActive, setEyeZoomActive] = useState(false);
+  const [autoAdvance, setAutoAdvance] = useState(() => {
+    try { return localStorage.getItem("cullstudio-auto-advance") === "1"; }
+    catch { return false; }
+  });
+  const undoStack = useRef<Array<{ photoId: number; before: PhotoPatch; after: PhotoPatch }>>([]);
+  const redoStack = useRef<Array<{ photoId: number; before: PhotoPatch; after: PhotoPatch }>>([]);
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [compareSelectionIds, setCompareSelectionIds] = useState<number[]>([]);
   const [showSettings, setShowSettings] = useState(false);
@@ -426,7 +432,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     return compareIds.map((id) => byId.get(id)).filter((p): p is Photo => Boolean(p));
   }, [photos, compareIds]);
 
-  const updatePhotoPatch = useCallback(
+  const applyPhotoPatch = useCallback(
     (
       photoId: number,
       patch: PhotoPatch
@@ -465,6 +471,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
         for (const key of keys) settled[key] = stamp;
         settledSequences.current.set(photoId, settled);
       };
+      let saveOk = true;
       const save = async (): Promise<void> => {
         try {
           await api.batchUpdatePhotos(albumId, { photo_ids: [photoId], ...patch });
@@ -475,6 +482,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
           confirmedValues.current.set(photoId, nextConfirmed);
           recordSettled(patchKeys);
         } catch {
+          saveOk = false;
           // Never leave the UI showing a pick/star the backend did
           // not save. Revert only fields no newer patch superseded,
           // and revert them to the last CONFIRMED value read now:
@@ -530,10 +538,70 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
           patchQueues.current.delete(photoId);
         }
       });
-      return queued;
+      return queued.then(() => saveOk);
     },
     [albumId, photos, t]
   );
+
+  const updatePhotoPatch = useCallback(
+    async (photoId: number, patch: PhotoPatch) => {
+      const previous = photos.find((ph) => ph.id === photoId);
+      const before: PhotoPatch = {};
+      let changed = false;
+      if (previous) {
+        for (const key of Object.keys(patch) as Array<keyof PhotoPatch>) {
+          (before as Record<string, unknown>)[key] = previous[key];
+          if (previous[key] !== patch[key]) changed = true;
+        }
+      }
+      const ok = await applyPhotoPatch(photoId, patch);
+      if (ok && previous && changed) {
+        undoStack.current.push({ photoId, before, after: patch });
+        if (undoStack.current.length > 200) undoStack.current.shift();
+        redoStack.current = [];
+      }
+      return ok;
+    },
+    [photos, applyPhotoPatch]
+  );
+
+  useEffect(() => {
+    undoStack.current = [];
+    redoStack.current = [];
+  }, [albumId]);
+
+  const undoPatch = useCallback(() => {
+    const entry = undoStack.current.pop();
+    if (!entry) return;
+    redoStack.current.push(entry);
+    if (filteredPhotosRef.current.some((ph) => ph.id === entry.photoId)) {
+      setSelectedId(entry.photoId);
+    }
+    setOperationMessage(t("Desfeito."));
+    void applyPhotoPatch(entry.photoId, entry.before);
+  }, [applyPhotoPatch]);
+
+  const redoPatch = useCallback(() => {
+    const entry = redoStack.current.pop();
+    if (!entry) return;
+    undoStack.current.push(entry);
+    if (filteredPhotosRef.current.some((ph) => ph.id === entry.photoId)) {
+      setSelectedId(entry.photoId);
+    }
+    setOperationMessage(t("Refeito."));
+    void applyPhotoPatch(entry.photoId, entry.after);
+  }, [applyPhotoPatch]);
+
+  const toggleAutoAdvance = useCallback(() => {
+    setAutoAdvance((prev) => {
+      const next = !prev;
+      try { localStorage.setItem("cullstudio-auto-advance", next ? "1" : "0"); } catch { /* ignore */ }
+      setOperationMessage(
+        next ? t("Avanço automático ligado (A).") : t("Avanço automático desligado (A).")
+      );
+      return next;
+    });
+  }, [t]);
 
   // Wait until every queued rating/flag/color save has settled.
   // Export counts and remove sets are computed from UI state, so
@@ -667,18 +735,28 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
       !patchFlushing,
     onNavigate: navigate,
     onSetRating: (r) => {
-      if (activePhoto) updatePhotoPatch(activePhoto.id, { rating: r });
+      if (activePhoto) {
+        updatePhotoPatch(activePhoto.id, { rating: r });
+        if (autoAdvance) navigate(1);
+      }
     },
     onSetColor: (c) => {
       if (activePhoto) {
         updatePhotoPatch(activePhoto.id, {
           color_label: activePhoto.color_label === c ? "none" : c,
         });
+        if (autoAdvance) navigate(1);
       }
     },
     onSetFlag: (f) => {
-      if (activePhoto) updatePhotoPatch(activePhoto.id, { user_flag: f });
+      if (activePhoto) {
+        updatePhotoPatch(activePhoto.id, { user_flag: f });
+        if (autoAdvance) navigate(1);
+      }
     },
+    onUndo: undoPatch,
+    onRedo: redoPatch,
+    onToggleAutoAdvance: toggleAutoAdvance,
     onSetViewMode: (m) => {
       if (m === "compare" && activePhoto) openCompareForPhoto(activePhoto);
       else setViewMode(m);
