@@ -694,6 +694,14 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
 
   const navigate = useCallback(
     (delta: number) => {
+      const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-photo-id]"));
+      if (cards.length > 0) {
+        const ids = cards.map((c) => Number(c.dataset.photoId));
+        const cur = ids.indexOf(activePhoto?.id ?? -1);
+        const next = cur === -1 ? 0 : Math.max(0, Math.min(ids.length - 1, cur + delta));
+        setSelectedId(ids[next]);
+        return;
+      }
       if (filteredPhotos.length === 0) return;
       const curIdx = filteredPhotos.findIndex((p) => p.id === activePhoto?.id);
       const nextIdx =
@@ -734,6 +742,13 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
       removePhotoIds === null &&
       !patchFlushing,
     onNavigate: navigate,
+    onNavigateVertical: (direction) => {
+      if (viewMode !== "grid") { navigate(direction); return; }
+      const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-photo-id]"));
+      const firstTop = cards[0]?.offsetTop ?? 0;
+      const columns = Math.max(1, cards.filter((c) => c.offsetTop === firstTop).length);
+      navigate(direction * columns);
+    },
     onSetRating: (r) => {
       if (activePhoto) {
         updatePhotoPatch(activePhoto.id, { rating: r });

@@ -91,6 +91,8 @@ const PhotoCard = React.memo<PhotoCardProps>(
 
     return (
           <div
+            data-photo-id={photo.id}
+            ref={(el) => { if (el && isSelected) el.scrollIntoView({ block: "nearest" }); }}
             onClick={() => onSelectPhoto(photo.id)}
             onDoubleClick={() => onDoubleClickPhoto(photo.id)}
           style={{
