@@ -149,6 +149,9 @@ export interface FilterState {
   colorFilter: "all" | ColorLabel;
   categoryFilter: string;
   lensFilter: string;
+  cameraFilter: string;
+  isoFilter: string;
+  focalFilter: string;
   onlyWithFaces: boolean;
   searchQuery: string;
   sortBy: SortField;

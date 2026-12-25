@@ -64,7 +64,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
     };
     const categories = new Set<string>();
     const categoryCounts = new Map<string, number>();
-    const lenses = new Set<string>();
+    const lenses = new Set<string>(); const cameras = new Set<string>();
 
     for (const p of photos) {
       map[p.ai_status] = (map[p.ai_status] || 0) + 1;
@@ -73,7 +73,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         categories.add(category);
         categoryCounts.set(category, (categoryCounts.get(category) ?? 0) + 1);
       }
-      if (p.lens_model) lenses.add(p.lens_model);
+      if (p.lens_model) lenses.add(p.lens_model); if (p.camera_model) cameras.add(p.camera_model);
     }
 
     map.rejected_any = photos.filter(isRejectedPhoto).length;
@@ -82,7 +82,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
       map,
       categories: Array.from(categories).sort(),
       categoryCounts,
-      lenses: Array.from(lenses).sort(),
+      lenses: Array.from(lenses).sort(), cameras: Array.from(cameras).sort(),
     };
   }, [photos]);
   const detectedFaces = React.useMemo(
@@ -186,7 +186,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
     filters.ratingFilter > 0 ||
     filters.colorFilter !== "all" ||
     filters.categoryFilter !== "all" ||
-    filters.lensFilter !== "all" ||
+    filters.lensFilter !== "all" || filters.cameraFilter !== "all" || filters.isoFilter !== "all" || filters.focalFilter !== "all" ||
     filters.onlyWithFaces ||
     filters.searchQuery.trim() !== "";
 
@@ -478,6 +478,12 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
               </select>
             </div>
           )}
+          <div><label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">Camera (EXIF)</label>
+          <select value={filters.cameraFilter} onChange={(e)=>onChange({...filters,cameraFilter:e.target.value})} className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200"><option value="all">All cameras</option>{counts.cameras.map(c=><option key={c} value={c}>{c}</option>)}</select></div>
+          <div><label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">ISO</label>
+          <select value={filters.isoFilter} onChange={(e)=>onChange({...filters,isoFilter:e.target.value})} className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200"><option value="all">All ISO</option><option value="low">Low ≤800</option><option value="high">High ≥6400</option></select></div>
+          <div><label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">Focal</label>
+          <select value={filters.focalFilter} onChange={(e)=>onChange({...filters,focalFilter:e.target.value})} className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200"><option value="all">All focal</option><option value="wide">Wide &lt;35mm</option><option value="normal">35–84mm</option><option value="tele">Tele ≥85mm</option></select></div>
         </div>
       </div>
     </aside>
