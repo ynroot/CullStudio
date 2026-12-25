@@ -41,6 +41,9 @@ const DEFAULT_FILTERS: FilterState = {
   colorFilter: "all",
   categoryFilter: "all",
   lensFilter: "all",
+  cameraFilter: "all",
+  isoFilter: "all",
+  focalFilter: "all",
   onlyWithFaces: false,
   searchQuery: "",
   sortBy: "capture",
@@ -89,6 +92,12 @@ function filterPhotos(photos: Photo[], filters: FilterState): Photo[] {
       return false;
     }
     if (filters.lensFilter !== "all" && p.lens_model !== filters.lensFilter) return false;
+    if (filters.cameraFilter !== "all" && p.camera_model !== filters.cameraFilter) return false;
+    if (filters.isoFilter === "high" && !(p.iso && p.iso >= 6400)) return false;
+    if (filters.isoFilter === "low" && !(p.iso && p.iso <= 800)) return false;
+    if (filters.focalFilter === "wide" && !(p.focal_length && p.focal_length < 35)) return false;
+    if (filters.focalFilter === "normal" && !(p.focal_length && p.focal_length >= 35 && p.focal_length < 85)) return false;
+    if (filters.focalFilter === "tele" && !(p.focal_length && p.focal_length >= 85)) return false;
     if (filters.onlyWithFaces && p.face_count === 0) return false;
     if (q && !p.file_name.toLowerCase().includes(q)) return false;
     return true;
@@ -381,7 +390,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     filters.ratingFilter > 0 ||
     filters.colorFilter !== "all" ||
     filters.categoryFilter !== "all" ||
-    filters.lensFilter !== "all" ||
+    filters.lensFilter !== "all" || filters.cameraFilter !== "all" || filters.isoFilter !== "all" || filters.focalFilter !== "all" ||
     filters.onlyWithFaces ||
     filters.searchQuery.trim() !== "";
 
