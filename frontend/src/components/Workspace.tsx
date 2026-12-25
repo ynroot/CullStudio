@@ -197,6 +197,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
   const filteredPhotosRef = useRef<Photo[]>([]);
+  const displayPhotosRef = useRef<Photo[]>([]);
   const compareSelectionIdsRef = useRef<number[]>([]);
   compareSelectionIdsRef.current = compareSelectionIds;
   // Previous filtered list + filters, so when the selected photo
@@ -574,7 +575,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     const entry = undoStack.current.pop();
     if (!entry) return;
     redoStack.current.push(entry);
-    if (filteredPhotosRef.current.some((ph) => ph.id === entry.photoId)) {
+    if (displayPhotosRef.current.some((ph) => ph.id === entry.photoId)) {
       setSelectedId(entry.photoId);
     }
     setOperationMessage(t("Desfeito."));
@@ -585,7 +586,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     const entry = redoStack.current.pop();
     if (!entry) return;
     undoStack.current.push(entry);
-    if (filteredPhotosRef.current.some((ph) => ph.id === entry.photoId)) {
+    if (displayPhotosRef.current.some((ph) => ph.id === entry.photoId)) {
       setSelectedId(entry.photoId);
     }
     setOperationMessage(t("Refeito."));
@@ -704,13 +705,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     return list;
   }, [filteredPhotos, collapseStacks, expandedStacks]);
 
+  displayPhotosRef.current = displayPhotos;
   const navigate = useCallback(
     (delta: number) => {
       if (displayPhotos.length === 0) return;
       let curIdx = displayPhotos.findIndex((p) => p.id === activePhoto?.id);
       if (curIdx === -1) {
         const allIdx = filteredPhotos.findIndex((p) => p.id === activePhoto?.id);
-        curIdx = displayPhotos.findIndex((p) => filteredPhotos.indexOf(p) >= allIdx);
+        const pos = new Map(filteredPhotos.map((p, i) => [p.id, i]));
+        curIdx = displayPhotos.findIndex((p) => (pos.get(p.id) ?? -1) >= allIdx);
         if (curIdx === -1) curIdx = displayPhotos.length - 1;
         if (delta < 0) curIdx = Math.max(0, curIdx - 1);
         setSelectedId(displayPhotos[curIdx].id);
