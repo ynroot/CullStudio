@@ -43,7 +43,7 @@ const DEFAULT_FILTERS: FilterState = {
   lensFilter: "all",
   cameraFilter: "all",
   isoFilter: "all",
-  focalFilter: "all",
+  focalFilter: "all", apertureFilter: "all", shutterFilter: "all",
   onlyWithFaces: false,
   searchQuery: "",
   sortBy: "capture",
@@ -97,6 +97,8 @@ function filterPhotos(photos: Photo[], filters: FilterState): Photo[] {
     if (filters.isoFilter === "low" && !(p.iso && p.iso <= 800)) return false;
     if (filters.focalFilter === "wide" && !(p.focal_length && p.focal_length < 35)) return false;
     if (filters.focalFilter === "normal" && !(p.focal_length && p.focal_length >= 35 && p.focal_length < 85)) return false;
+      if (filters.apertureFilter !== 'all') { const a=p.aperture; if(a==null) return false; if(filters.apertureFilter==='wide'&&!(a<=2.8)) return false; if(filters.apertureFilter==='mid'&&!(a>2.8&&a<8)) return false; if(filters.apertureFilter==='narrow'&&!(a>=8)) return false; }
+      if (filters.shutterFilter !== 'all') { const sh=p.shutter_speed||''; const m=sh.match(/^1\/(\d+)/); const long=parseFloat(sh); const d=m?parseInt(m[1]):(long>=0.5?1:null); if(d==null) return false; if(filters.shutterFilter==='slow'&&!(d<60)) return false; if(filters.shutterFilter==='fast'&&!(d>=250)) return false; }
     if (filters.focalFilter === "tele" && !(p.focal_length && p.focal_length >= 85)) return false;
     if (filters.onlyWithFaces && p.face_count === 0) return false;
     if (q && !p.file_name.toLowerCase().includes(q)) return false;
@@ -390,7 +392,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     filters.ratingFilter > 0 ||
     filters.colorFilter !== "all" ||
     filters.categoryFilter !== "all" ||
-    filters.lensFilter !== "all" || filters.cameraFilter !== "all" || filters.isoFilter !== "all" || filters.focalFilter !== "all" ||
+    filters.lensFilter !== "all" || filters.cameraFilter !== "all" || filters.isoFilter !== "all" || filters.focalFilter !== "all" || filters.apertureFilter !== "all" || filters.shutterFilter !== "all" ||
     filters.onlyWithFaces ||
     filters.searchQuery.trim() !== "";
 

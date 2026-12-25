@@ -243,3 +243,5 @@ Evaluation and testing are free. Offering CullStudio, a derivative, or a substit
 For a commercial license, contact the licensor at [ynroot@outlook.com](mailto:ynroot@outlook.com) with your name/company, number of users, intended use, and duration.
 
 Third-party components and AI models bundled with or downloaded by CullStudio remain under their own licenses; see [NOTICE](NOTICE).
+
+- EXIF filters: aperture Wide/Mid/Narrow, shutter Slow/Fast.
