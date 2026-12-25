@@ -692,6 +692,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
     setViewMode("compare");
   }, [compareSelectionIds]);
 
+  const displayPhotos = useMemo(() => {
+    if (!collapseStacks) return filteredPhotos;
+    const seen = new Set<number>(); const rep = new Map<number, (typeof filteredPhotos)[number]>();
+    for (const p of filteredPhotos) if (p.stack_id && p.stack_size > 1) { const c = rep.get(p.stack_id); if (!c || (p.is_stack_key && !c.is_stack_key) || p.overall_score > c.overall_score) rep.set(p.stack_id, p); }
+    const list: typeof filteredPhotos = [];
+    for (const p of filteredPhotos) {
+      if (p.stack_id && p.stack_size > 1 && !expandedStacks.has(p.stack_id)) { if (seen.has(p.stack_id)) continue; seen.add(p.stack_id); list.push(rep.get(p.stack_id) || p); }
+      else list.push(p);
+    }
+    return list;
+  }, [filteredPhotos, collapseStacks, expandedStacks]);
+
   const navigate = useCallback(
     (delta: number) => {
       const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-photo-id]"));
@@ -1017,7 +1029,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ albumId, onBack, preferenc
           )}
 
           <Filmstrip
-            photos={filteredPhotos}
+            photos={displayPhotos}
             apiBase={apiBase}
             selectedId={activePhoto?.id ?? null}
             onSelect={setSelectedId}
