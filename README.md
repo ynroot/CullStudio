@@ -10,6 +10,8 @@ It combines an Electron desktop shell, a React interface, and a local FastAPI/Py
 
 ## Features
 
+- Keyboard culling with visible-photo arrow navigation (grid/loupe/filmstrip skip collapsed stack duplicates), undo/redo, auto-advance, and theme picker in Preferences (Default, Grape Soda, Peacock, Steel Sky, Deep Ocean, Cherry Cola).
+
 ### Cull faster
 
 - Import RAW and common image formats from a folder or selected files; paired RAW+JPEG files are handled together.
@@ -17,7 +19,7 @@ It combines an Electron desktop shell, a React interface, and a local FastAPI/Py
 - In AI-Assisted mode, CullStudio shows keeper/reject recommendations while leaving every final decision to the photographer.
 - Built for large albums: thousands of photos stay smooth during analysis and browsing, with photos appearing in batches while the AI works.
 - Review in grid, loupe and compare views with professional keyboard shortcuts (P/X, stars, color labels). Select up to 10 photos for synchronized comparison and remove individual photos from the comparison.
-- Filter by AI status, scene category, rating and other metadata; filter all rejected photos (duplicates, AI rejects and manual rejects); browse scene categories and step through detected face crops to their photos. Face identity grouping is not implemented yet.
+- Filter by AI status, scene category, rating, EXIF camera, lens, ISO (low/high) and focal length (wide/normal/tele); filter all rejected photos (duplicates, AI rejects and manual rejects); browse scene categories and step through detected face crops to their photos. Face identity grouping is not implemented yet.
 - Remove photos matching the current filters, choosing whether to keep the originals or send them (including paired RAW files) to the system Trash. Files referenced by another catalog entry are protected.
 
 ### Learn from your corrections
