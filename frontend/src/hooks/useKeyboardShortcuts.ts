@@ -4,6 +4,7 @@ import { ColorLabel, UserFlag, ViewMode } from "../types/cull";
 interface ShortcutHandlers {
   enabled: boolean;
   onNavigate: (delta: number) => void;
+  onNavigateVertical?: (direction: 1 | -1) => void;
   onSetRating: (rating: number) => void;
   onSetColor: (color: ColorLabel) => void;
   onSetFlag: (flag: UserFlag) => void;
@@ -48,12 +49,20 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
       const k = e.key.toLowerCase();
       if (e.repeat && (k === "p" || k === "x" || k === "u" || (k >= "0" && k <= "9"))) return;
 
-      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      if (e.key === "ArrowRight") {
         e.preventDefault();
         handlers.onNavigate(1);
-      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         handlers.onNavigate(-1);
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (handlers.onNavigateVertical) handlers.onNavigateVertical(1);
+        else handlers.onNavigate(1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (handlers.onNavigateVertical) handlers.onNavigateVertical(-1);
+        else handlers.onNavigate(-1);
       } else if (k >= "0" && k <= "5") {
         e.preventDefault();
         handlers.onSetRating(Number(k));
