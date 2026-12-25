@@ -186,7 +186,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
     filters.ratingFilter > 0 ||
     filters.colorFilter !== "all" ||
     filters.categoryFilter !== "all" ||
-    filters.lensFilter !== "all" || filters.cameraFilter !== "all" || filters.isoFilter !== "all" || filters.focalFilter !== "all" ||
+    filters.lensFilter !== "all" || filters.cameraFilter !== "all" || filters.isoFilter !== "all" || filters.focalFilter !== "all" || filters.apertureFilter !== "all" || filters.shutterFilter !== "all" ||
     filters.onlyWithFaces ||
     filters.searchQuery.trim() !== "";
 
@@ -219,7 +219,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
             <option value="score">{t("Score IA (Maior primeiro)")}</option>
             <option value="sharpness">{t("Nitidez (Maior primeiro)")}</option>
             <option value="name">{t("Nome do Ficheiro")}</option>
-          </select>
+          </select><label>Aperture</label><select value={filters.apertureFilter} onChange={e=>onChange({...filters,apertureFilter:e.target.value})}><option value="all">All</option><option value="wide">Wide ≤f/2.8</option><option value="mid">Mid</option><option value="narrow">Narrow ≥f/8</option></select><label>Shutter</label><select value={filters.shutterFilter} onChange={e=>onChange({...filters,shutterFilter:e.target.value})}><option value="all">All</option><option value="slow">Slow &lt;1/60</option><option value="fast">Fast ≥1/250</option></select>
         </div>
 
         {/* AI Culling Status */}

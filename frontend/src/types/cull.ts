@@ -151,6 +151,8 @@ export interface FilterState {
   lensFilter: string;
   cameraFilter: string;
   isoFilter: string;
+  apertureFilter: string;
+  shutterFilter: string;
   focalFilter: string;
   onlyWithFaces: boolean;
   searchQuery: string;
