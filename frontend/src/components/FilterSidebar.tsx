@@ -219,7 +219,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
             <option value="score">{t("Score IA (Maior primeiro)")}</option>
             <option value="sharpness">{t("Nitidez (Maior primeiro)")}</option>
             <option value="name">{t("Nome do Ficheiro")}</option>
-          </select><label>Aperture</label><select value={filters.apertureFilter} onChange={e=>onChange({...filters,apertureFilter:e.target.value})}><option value="all">All</option><option value="wide">Wide ≤f/2.8</option><option value="mid">Mid</option><option value="narrow">Narrow ≥f/8</option></select><label>Shutter</label><select value={filters.shutterFilter} onChange={e=>onChange({...filters,shutterFilter:e.target.value})}><option value="all">All</option><option value="slow">Slow &lt;1/60</option><option value="fast">Fast ≥1/250</option></select>
+          </select>
         </div>
 
         {/* AI Culling Status */}
@@ -483,7 +483,7 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
           <div><label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">ISO</label>
           <select value={filters.isoFilter} onChange={(e)=>onChange({...filters,isoFilter:e.target.value})} className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200"><option value="all">All ISO</option><option value="low">Low ≤800</option><option value="high">High ≥6400</option></select></div>
           <div><label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">Focal</label>
-          <select value={filters.focalFilter} onChange={(e)=>onChange({...filters,focalFilter:e.target.value})} className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200"><option value="all">All focal</option><option value="wide">Wide &lt;35mm</option><option value="normal">35–84mm</option><option value="tele">Tele ≥85mm</option></select></div>
+          <select value={filters.focalFilter} onChange={(e)=>onChange({...filters,focalFilter:e.target.value})} className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200"><option value="all">All focal</option><option value="wide">Wide &lt;35mm</option><option value="normal">35–84mm</option><option value="tele">Tele ≥85mm</option></select></div><div><label className="block mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">APERTURE</label><select value={filters.apertureFilter} onChange={(e)=>onChange({...filters,apertureFilter:e.target.value})} className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200"><option value="all">All aperture</option><option value="wide">Wide ≤f/2.8</option><option value="mid">Mid</option><option value="narrow">Narrow ≥f/8</option></select></div><div><label className="block mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">SHUTTER</label><select value={filters.shutterFilter} onChange={(e)=>onChange({...filters,shutterFilter:e.target.value})} className="h-7 w-full rounded-md border border-white/[0.06] bg-[#0b0d12] px-2.5 text-[13px] text-zinc-200"><option value="all">All shutter</option><option value="slow">Slow</option><option value="fast">Fast</option></select></div>
         </div>
       </div>
     </aside>
